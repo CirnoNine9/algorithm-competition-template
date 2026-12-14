@@ -1,38 +1,39 @@
 # Pohlig–Hellman
 
-> **用途：** 在有限域乘法群的阶可以分解为小质因子幂时求离散对数；当前版本固定求解 $3^x\equiv a\pmod{998244353}$。
+> **用途：** `ln(a)` 求 $g^x\equiv a\pmod{mod}$ 的最小非负解，$a=0$ 时返回 $-1$。适用于 $mod-1$ 的质因子都较小的情况。
 >
-> **复杂度：** 当前每一位直接枚举 $0\le x<p$，约为 $O\!\left(\log(mod)\sum p_ie_i\right)$ 次字运算；空间 $O(\sum e_i)$。若最大质因子很大，通常需要把枚举替换为 BSGS。
->
-> **依赖：** `qpow`、`excrt`，以及 `mod-1` 的完整质因数分解。
+> 依赖 `qpow`。换质数模数时，更新原根 `g` 和 $mod-1=\prod p_i^{e_i}$ 的分解 `factor`。
 
-**已验证数据范围：** 固定 $mod=998244353$、$g=3$；对任意 $1\le a<998244353$，当前 `i64` 实现返回唯一的 $0\le x<998244352$，满足 $3^x\equiv a\pmod{998244353}$。
+**逐位求解** 设 $\varphi=mod-1$，$x=s+\mathrm{pw}\cdot t$。从 $a$ 中除去已求出的 $g^s$ 后，有
 
-**常数参考（三组中位数的最大值）：** 对 $10^5$ 个随机的 $1\le a<998244353$ 逐个调用 `ln(a)`，耗时约 $0.271\,\mathrm{s}$。
+$$A=a^{\varphi/(\mathrm{pw}\cdot p)}\equiv (g^{\varphi/p})^t=B^t\pmod{mod}.$$
+
+从 $1$ 开始连乘 $B$ 到 $A$，次数就是下一位 $t\bmod p$。
+
+**复杂度** 单次 $O(\sum_i e_i(p_i+\log mod))$，额外空间 $O(1)$。
+
+**已验证规模** 模乘用 `i64`，$0\le a<mod\le 3\times10^9$。
+
+**常数参考** $mod=998244353$，$g=3$，对 $10^5$ 个随机非零余数求离散对数耗时 $105.8887\,\mathrm{ms}$。
 
 ```cpp
 const int mod = 998244353, phi = mod-1;
-const int g = 3;
-const pii factor[] = {{2, 23}, {7, 1}, {17, 1}};
+const int g = 3; // 原根
+const pii factor[] = {{17, 1}, {7, 1}, {2, 23}}; // mod-1
 
 int ln(int a) {
-    vector<pii> vt;
+    if (!a) return -1;
+    int s = 0, pw = 1, w = qpow(g, mod-2);
     for (auto [p, e] : factor) {
-        int s = 0, pw = 1;
-        int B = qpow(g, phi / p);
-
-        for (int i = 0; i < e; i++, pw *= p) {
-            int A = qpow(a, phi / (p * pw));
-            int C = qpow(g, s * phi / (p * pw));
-            for (int x = 0; x < p; x++) {
-                if (qpow(B, x) * C % mod == A) {
-                    s += pw * x;
-                    break;
-                }
+        int B = qpow(g, phi/p);
+        for (int i = 0; i < e; i++) {
+            int A = qpow(a, phi/(pw*p));
+            for (int v = 1; v != A; v = v*B%mod) {
+                s += pw, a = a*w%mod;
             }
+            pw *= p, w = qpow(w, p);
         }
-        vt.push_back({pw, s});
     }
-    return excrt(vt);
+    return s;
 }
 ```
