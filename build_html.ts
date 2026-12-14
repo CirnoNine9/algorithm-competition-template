@@ -28,7 +28,7 @@ const categoryDescriptions: Record<string, string> = {
   '03-数据结构': '树状数组、平衡树、树链剖分、动态树、重心分解与字符串自动机',
   '04-图论与网络流': '强连通分量、边双与点双连通分量、2-SAT、匹配性质、网络流',
   '05-多项式': '变换、形式幂级数、求值与线性递推',
-  '06-杂项': 'i128 辅助与比赛常用标准库接口速查',
+  '06-杂项': 'i128 辅助、自适应辛普森、Python 常用标准库接口',
 };
 
 type PageKind = 'template-index' | 'category' | 'document';
@@ -718,7 +718,7 @@ function renderHomepage(
     '<section class="home-hero">',
     '  <div class="home-hero-copy">',
     '    <h1><span>比赛模板，</span><span>随查随抄。</span></h1>',
-    '    <p>70 份模板，离线检索、公式速查、代码一键复制。</p>',
+    '    <p>71 份模板，离线检索、公式速查、代码一键复制。</p>',
     '    <div class="hero-actions">',
     `      <a class="primary-button" href="${escapeAttribute(relativeHref(outputRelative, '模板/index.html'))}">浏览完整目录</a>`,
     `      <a class="secondary-button" href="${escapeAttribute(pdfHref)}">打开打印版</a>`,
@@ -729,7 +729,7 @@ function renderHomepage(
     '  </div>',
     '</section>',
     '<section class="home-stats" aria-label="模板统计">',
-    '  <div><strong>70</strong><span>独立模板</span></div>',
+    '  <div><strong>71</strong><span>独立模板</span></div>',
     '  <div><strong>6</strong><span>主题分类</span></div>',
     '  <div><strong>2</strong><span>离线产物</span></div>',
     '  <p>HTML 负责查找与复制，PDF 负责打印与赛场翻阅。</p>',
@@ -764,7 +764,7 @@ async function main(): Promise<void> {
   }
 
   const { templateIndex, categories, documents } = await loadDocuments();
-  if (documents.length !== 70) throw new Error(`Expected 70 template documents, found ${documents.length}.`);
+  if (documents.length !== 71) throw new Error(`Expected 71 template documents, found ${documents.length}.`);
   const allRenderable = [templateIndex, ...categories.map((category) => category.index), ...documents];
   const sourceOutputMap = new Map(allRenderable.map((document) => [document.sourceRelative, document.outputRelative]));
   const polyBundle = buildPolyBundle(allRenderable);
@@ -840,8 +840,8 @@ async function main(): Promise<void> {
 
   const htmlFiles = (await fs.readdir(outputRoot, { recursive: true }))
     .filter((name) => typeof name === 'string' && name.toLowerCase().endsWith('.html'));
-  if (htmlFiles.length !== 78) {
-    throw new Error(`Expected 78 HTML pages, generated ${htmlFiles.length}.`);
+  if (htmlFiles.length !== 79) {
+    throw new Error(`Expected 79 HTML pages, generated ${htmlFiles.length}.`);
   }
 
   process.stdout.write(JSON.stringify({
