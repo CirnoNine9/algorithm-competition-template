@@ -1,35 +1,43 @@
 # Barrett 约简
 
-> **用途：** 对运行时确定的正模数 $m$，快速计算 `i64` 整数 $a$ 的有符号余数 `a % m`；用一次高位乘法近似商，从而替代频繁的整数除法。
+> **用途：** 模数 $m$ 读入后固定，需要频繁取模时，先写 `mod = Barrett(m);`，之后照常用 `a % mod`。
 
-**常数参考（中位数）：** 对固定的正负混合随机 `i64` 输入重复执行运行时取模，$mod=10^9+7$、$x=10^8$ 次时，原生 `a % mod` 约 $0.200\,\mathrm{s}$，当前 `Barrett` 约 $0.088\,\mathrm{s}$；$x=5\times10^8$ 次时分别约 $1.000\,\mathrm{s}$、$0.439\,\mathrm{s}$。
+| 操作/结构 | 含义 | 复杂度 | 备注 |
+|---|---|---|---|
+| `Barrett(m)` | 预处理模数 | $O(1)$ | 换模数时重新构造 |
+| `a % mod`、`a %= mod` | 求余、求余后写回 | $O(1)$ | 与 C++ 的 `a % m` 一致，负数取余可能为负 |
+| `a + mod`、`a - mod`、`mod - a` | 把 `mod` 当作 $m$ 做加减 | $O(1)$ | |
+| `mod / a`、`mod % a` | 用 $m$ 除以 $a$ 取商、取余 | $O(1)$ | $a\ne 0$ |
 
-| 操作/结构 | 含义 | 复杂度 | 已验证数据范围 | 备注 |
-| --- | --- | --- | --- | --- |
-| `a % mod`、`a %= mod` | 返回或写回 $a\bmod m$，余数符号与 `a` 一致 | $O(1)$ | $1\le m\le 2^{63}-1$，$-2^{63}\le a\le 2^{63}-1$ | `a %= mod` 修改 `a` |
-| `a + mod` | 返回 $a+m$ | $O(1)$ | $-2^{63}\le a\le 2^{63}-1-m$ | 仅为加上模数，结果须能表示为 `i64` |
-| `a - mod` | 返回 $a-m$ | $O(1)$ | $-2^{63}+m\le a\le 2^{63}-1$ | 仅为减去模数，结果须能表示为 `i64` |
-| `mod - a` | 返回 $m-a$ | $O(1)$ | $m-2^{63}+1\le a\le 2^{63}-1$ | 结果须能表示为 `i64` |
-| `mod / a`、`mod % a` | 返回 $m/a$ 或 $m\mathbin{%}a$ | $O(1)$ | $-2^{63}\le a\le 2^{63}-1$ 且 $a\ne0$ | `a=0` 时无定义 |
+**原理** 预处理 $B=\lfloor(2^{64}-1)/m\rfloor$。取 $|a|B$ 的高 $64$ 位估商，至多偏小 $1$，余数至多再减一次 $m$。
+
+**已验证规模** $1\le m\le 10^{18}$，$|a|\le 10^{18}$。写 `a*b % mod` 时，乘积仍需放进 `i64`。
+
+**常数参考** $m=10^9+7$，对正负混合的随机 `i64` 取模。每轮取 $7$ 次中位数，三轮实测中 Barrett 用时约为同轮原生 `%` 的 $40\%\sim44\%$。完整测试一轮的耗时如下。
+
+- $10^8$ 次，原生 `%` 约 $0.30\,\mathrm{s}$，Barrett 约 $0.12\,\mathrm{s}$。
+- $5\times10^8$ 次，原生 `%` 约 $1.47\,\mathrm{s}$，Barrett 约 $0.64\,\mathrm{s}$。
 
 ```cpp
 struct Barrett {
+    using u64 = unsigned long long;
+    using u128 = unsigned __int128;
     int m;
-    u128 B;
-    Barrett(int m = 2) : m(m), B((u128(1) << 64) / m) {}
+    u64 B;
+    Barrett(int m = 2) : m(m), B(~0ull/m) {}
+
     friend int operator%(int a, const Barrett &mod) {
-        u64 x = a < 0 ? -(i128)a : a;
-        u64 q = mod.B*x >> 64;
-        u64 r = x-q*mod.m;
+        u64 x = min(u64(a), -u64(a)); // |a|
+        u64 q = u128(x)*mod.B >> 64;
+        int r = x-q*mod.m;
         if (r >= mod.m) r -= mod.m;
-        int ans = r;
-        return a < 0 ? -ans : ans;
+        return a < 0 ? -r : r;
     }
-    friend int operator%=(int &a, const Barrett &mod) { return a = a%mod; }
-    friend int operator+(const int a, const Barrett &mod) { return a + mod.m; }
-    friend int operator-(const int a, const Barrett &mod) { return a - mod.m; }
-    friend int operator-(const Barrett &mod, const int a) { return mod.m - a; }
-    friend int operator/(const Barrett &mod, const int a) { return mod.m / a; }
-    friend int operator%(const Barrett &mod, const int a) { return mod.m % a; }
+    friend int &operator%=(int &a, const Barrett &mod) { return a = a%mod; }
+    friend int operator+(int a, const Barrett &mod) { return a+mod.m; }
+    friend int operator-(int a, const Barrett &mod) { return a-mod.m; }
+    friend int operator-(const Barrett &mod, int a) { return mod.m-a; }
+    friend int operator/(const Barrett &mod, int a) { return mod.m/a; }
+    friend int operator%(const Barrett &mod, int a) { return mod.m%a; }
 } mod;
 ```
