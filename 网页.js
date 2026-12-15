@@ -1,237 +1,280 @@
 (() => {
   const root = document.documentElement;
   const body = document.body;
-  const themeButton = document.querySelector('.theme-toggle');
-
-  const applyTheme = (mode) => {
-    root.dataset.theme = mode;
-    if (themeButton) {
-      const target = mode === 'dark' ? '亮色' : '暗色';
-      themeButton.textContent = target;
-      themeButton.setAttribute('aria-label', `当前为${mode === 'dark' ? '暗色' : '亮色'}模式，切换到${target}模式`);
-      themeButton.setAttribute('title', `切换到${target}模式`);
-    }
+  const find = (selector) => document.querySelector(selector);
+  const all = (selector) => [...document.querySelectorAll(selector)];
+  const save = (key, value) => {
+    try { localStorage.setItem(key, value); } catch { /* file:// 禁用存储时仍可在当前页使用 */ }
   };
 
-  let themeMode = localStorage.getItem('algorithm-template-theme');
-  if (themeMode !== 'light' && themeMode !== 'dark') {
-    themeMode = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  }
-  applyTheme(themeMode);
-
-  themeButton?.addEventListener('click', () => {
-    themeMode = themeMode === 'dark' ? 'light' : 'dark';
-    localStorage.setItem('algorithm-template-theme', themeMode);
-    applyTheme(themeMode);
+  const theme = find('.theme-toggle');
+  const describeTheme = () => {
+    theme.title = `切换到${root.dataset.theme === 'dark' ? '浅色' : '深色'}模式`;
+    theme.setAttribute('aria-label', theme.title);
+  };
+  describeTheme();
+  theme.addEventListener('click', () => {
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    save('algorithm-template-theme', root.dataset.theme);
+    describeTheme();
   });
 
-  const navigationButton = document.querySelector('.nav-toggle');
-  const navigationBackdrop = document.querySelector('.sidebar-backdrop');
-  const closeNavigation = () => {
-    body.classList.remove('nav-open');
-    navigationButton?.setAttribute('aria-expanded', 'false');
-  };
-  navigationButton?.addEventListener('click', () => {
-    const open = !body.classList.contains('nav-open');
+  const menu = find('.nav-toggle');
+  const setMenu = (open) => {
     body.classList.toggle('nav-open', open);
-    navigationButton.setAttribute('aria-expanded', String(open));
-  });
-  navigationBackdrop?.addEventListener('click', closeNavigation);
-  document.querySelectorAll('.site-sidebar a').forEach((link) => {
-    link.addEventListener('click', closeNavigation);
-  });
-
-  const sectionLinks = [...document.querySelectorAll('.sidebar-document-sections a')];
-  const updateCurrentSection = () => {
-    sectionLinks.forEach((link) => {
-      const current = link.hash && link.hash === window.location.hash;
-      link.classList.toggle('current-section', current);
-      if (current) link.setAttribute('aria-current', 'location');
-      else link.removeAttribute('aria-current');
-    });
+    menu.setAttribute('aria-expanded', String(open));
   };
-  updateCurrentSection();
-  window.addEventListener('hashchange', updateCurrentSection);
-
-  document.querySelectorAll('.sidebar-group-toggle').forEach((button) => {
+  menu.addEventListener('click', () => setMenu(!body.classList.contains('nav-open')));
+  find('.sidebar-backdrop')?.addEventListener('click', () => setMenu(false));
+  all('.site-sidebar a').forEach((link) => link.addEventListener('click', () => setMenu(false)));
+  all('.sidebar-group-toggle').forEach((button) => {
     button.addEventListener('click', () => {
       const list = document.getElementById(button.getAttribute('aria-controls'));
-      if (!list) return;
-      const expanded = button.getAttribute('aria-expanded') !== 'true';
-      button.setAttribute('aria-expanded', String(expanded));
-      button.textContent = expanded ? '收起' : '展开';
-      list.hidden = !expanded;
+      list.hidden = !list.hidden;
+      button.setAttribute('aria-expanded', String(!list.hidden));
     });
   });
 
-  const legacyCopy = (text) => {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.setAttribute('readonly', '');
-    textarea.style.position = 'fixed';
-    textarea.style.inset = '0 auto auto -9999px';
-    textarea.style.opacity = '0';
-    document.body.append(textarea);
-    textarea.select();
-    textarea.setSelectionRange(0, textarea.value.length);
-    const copied = document.execCommand('copy');
-    textarea.remove();
-    if (!copied) throw new Error('浏览器拒绝了复制操作');
+  const sidebar = find('.sidebar-scroll');
+  const activePage = find('.sidebar-document-item .active');
+  if (sidebar && activePage) {
+    sidebar.scrollTop = activePage.offsetTop - sidebar.clientHeight / 3;
+  }
+  const topButton = find('.back-top');
+  topButton.addEventListener('click', () => window.scrollTo(0, 0));
+  const sections = all('.sidebar-document-sections a').map((link) =>
+    [link, document.getElementById(link.hash.slice(1)) || document.getElementById(decodeURIComponent(link.hash.slice(1)))]
+  );
+  let scheduled = false;
+  let current;
+  const track = () => {
+    scheduled = false;
+    topButton.hidden = window.scrollY < window.innerHeight * 0.65;
+    const visible = sections.filter(([, heading]) => heading && heading.getBoundingClientRect().top <= 128);
+    const next = visible.at(-1)?.[0];
+    if (next === current) return;
+    current?.removeAttribute('aria-current');
+    next?.setAttribute('aria-current', 'location');
+    current = next;
   };
+  window.addEventListener('scroll', () => {
+    if (!scheduled) window.requestAnimationFrame(track);
+    scheduled = true;
+  }, { passive: true });
+  window.addEventListener('resize', track);
+  track();
 
-  const copyText = async (text) => {
-    if (navigator.clipboard && window.isSecureContext) {
-      try {
-        await navigator.clipboard.writeText(text);
-        return;
-      } catch {
-        legacyCopy(text);
-        return;
-      }
+  // 复制只读原文，不从着色后的 DOM、行号或选区拼接。
+  const copy = async (text) => {
+    if (navigator.clipboard?.writeText) {
+      try { await navigator.clipboard.writeText(text); return; } catch { /* 兼容离线浏览器 */ }
     }
-    legacyCopy(text);
-  };
-
-  const showButtonState = (button, message, className = '') => {
-    const original = button.dataset.originalLabel || button.textContent;
-    button.dataset.originalLabel = original;
-    button.textContent = message;
-    button.disabled = true;
-    if (className) button.classList.add(className);
-    window.setTimeout(() => {
-      button.textContent = original;
-      button.disabled = false;
-      if (className) button.classList.remove(className);
-    }, 1500);
-  };
-
-  document.querySelectorAll('.copy-code-button').forEach((button) => {
-    button.addEventListener('click', async () => {
-      const source = button.closest('.code-block')?.querySelector('.code-source');
-      if (!(source instanceof HTMLTextAreaElement)) {
-        showButtonState(button, '未找到代码');
-        return;
-      }
-      try {
-        await copyText(source.value);
-        showButtonState(button, '已复制', 'copied');
-      } catch {
-        showButtonState(button, '复制失败');
-      }
-    });
-  });
-
-  const polyButton = document.querySelector('.copy-poly-button');
-  polyButton?.addEventListener('click', async () => {
-    const source = document.querySelector('.poly-bundle-source');
-    const status = document.querySelector('.poly-bundle-status');
-    if (!(source instanceof HTMLTextAreaElement)) return;
+    const field = document.createElement('textarea');
+    const previous = document.activeElement;
+    field.value = text;
+    field.readOnly = true;
+    field.style.cssText = 'position:fixed;left:-9999px;opacity:0';
+    body.append(field);
     try {
-      await copyText(source.value);
-      const lines = source.value.trimEnd().split('\n').length;
-      showButtonState(polyButton, '封装已复制', 'copied');
-      if (status) status.textContent = `已复制 ${lines} 行，可以直接粘贴到比赛骨架之后。`;
-    } catch {
-      showButtonState(polyButton, '复制失败');
-      if (status) status.textContent = '浏览器没有授予剪贴板权限，请重新点击或更换浏览器。';
+      field.select();
+      field.setSelectionRange(0, field.value.length);
+      if (!document.execCommand('copy')) throw new Error('copy');
+    } finally {
+      field.remove();
+      previous?.focus({ preventScroll: true });
     }
-  });
-
-  const searchDialog = document.querySelector('.search-dialog');
-  const searchInput = document.querySelector('#site-search');
-  const searchResults = document.querySelector('.search-results');
-  const searchForm = document.querySelector('.search-panel');
-  const searchItems = Array.isArray(window.SEARCH_INDEX) ? window.SEARCH_INDEX : [];
-  const rootHref = body.dataset.root || './';
-
-  const closeSearch = () => {
-    if (searchDialog instanceof HTMLDialogElement && searchDialog.open) searchDialog.close();
   };
+  all('.copy-code-button, .copy-poly-button').forEach((button) => {
+    const panel = button.closest('.code-block, .poly-bundle-panel');
+    const source = panel.querySelector('textarea');
+    const status = panel.querySelector('.poly-bundle-status');
+    const label = button.textContent;
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        await copy(source.value);
+        button.classList.add('copied');
+        button.textContent = '已复制';
+        if (status) status.textContent = `已复制 ${source.value.trimEnd().split('\n').length} 行。`;
+      } catch {
+        button.textContent = '复制失败';
+        if (status) status.textContent = '剪贴板不可用，请检查浏览器权限。';
+      }
+      setTimeout(() => {
+        button.classList.remove('copied');
+        button.textContent = label;
+        button.disabled = false;
+      }, 1400);
+    });
+  });
 
-  const openSearch = () => {
-    if (!(searchDialog instanceof HTMLDialogElement)) return;
-    if (!searchDialog.open) searchDialog.showModal();
-    window.requestAnimationFrame(() => searchInput?.focus());
+  let zoom = 0;
+  const setZoom = (delta) => {
+    zoom = Math.max(-3, Math.min(7, delta));
+    root.style.setProperty('--zoom', `${zoom}px`);
+    all('[data-zoom]').forEach((button) => {
+      button.disabled = Number(button.dataset.zoom) > 0 ? zoom === 7 : zoom === -3;
+    });
   };
+  try { setZoom(parseInt(localStorage.getItem('algorithm-code-zoom'), 10) || 0); } catch { setZoom(0); }
+  all('[data-zoom]').forEach((button) => button.addEventListener('click', () => {
+    setZoom(zoom + Number(button.dataset.zoom));
+    save('algorithm-code-zoom', String(zoom));
+  }));
 
-  document.querySelectorAll('.search-open').forEach((button) => {
-    button.addEventListener('click', openSearch);
+  // 当前代码块内的同名标识符，不假设它们属于同一个词法作用域。
+  let matches = [], cursor = 0, wordBar;
+  const clearWord = () => {
+    matches.forEach((node) => node.classList.remove('hit', 'active-hit'));
+    if (wordBar) wordBar.hidden = true;
+    matches = [];
+    wordBar = null;
+  };
+  const moveWord = (step) => {
+    if (!matches.length) return;
+    matches[cursor].classList.remove('active-hit');
+    cursor = (cursor + step + matches.length) % matches.length;
+    const node = matches[cursor];
+    node.classList.add('active-hit');
+    wordBar.querySelector('.word-status').textContent = `${node.textContent}  ${cursor+1}/${matches.length}`;
+    if (step) node.scrollIntoView({ block: 'center', inline: 'nearest' });
+  };
+  all('.code-block').forEach((block) => {
+    block.querySelector('pre').addEventListener('dblclick', (event) => {
+      clearWord();
+      const target = event.target.closest('.ident');
+      if (!target) return;
+      // Windows 双击可能把词后的空格一并选中，复制单词时只保留标识符本身。
+      getSelection()?.selectAllChildren(target);
+      matches = [...block.querySelectorAll('.ident')].filter((node) => node.textContent === target.textContent);
+      matches.forEach((node) => node.classList.add('hit'));
+      cursor = matches.indexOf(target);
+      wordBar = block.querySelector('.word-nav');
+      wordBar.hidden = false;
+      moveWord(0);
+    });
+    block.querySelectorAll('[data-word]').forEach((button) => button.addEventListener('click', () => {
+      const step = Number(button.dataset.word);
+      if (step) moveWord(step);
+      else clearWord();
+    }));
+  });
+  document.addEventListener('pointerdown', (event) => {
+    if (wordBar && !event.target.closest('.code-toolbar, .theme-toggle')) clearWord();
   });
 
-  searchForm?.addEventListener('submit', (event) => {
-    if (!event.submitter?.classList.contains('search-close')) event.preventDefault();
-  });
-
-  const normalizeSearchText = (value) => value.toLocaleLowerCase('zh-CN').replace(/\s+/g, ' ').trim();
-  const renderSearchResults = () => {
-    if (!searchResults || !(searchInput instanceof HTMLInputElement)) return;
-    const query = normalizeSearchText(searchInput.value);
-    searchResults.replaceChildren();
-
-    if (!query) {
-      const empty = document.createElement('p');
-      empty.className = 'search-empty';
-      empty.textContent = searchItems.length ? '输入关键词开始搜索。' : '搜索索引加载失败。';
-      searchResults.append(empty);
+  const dialog = find('.search-dialog');
+  const input = find('#site-search');
+  const results = find('.search-results');
+  const entries = Array.isArray(window.SEARCH_INDEX) ? window.SEARCH_INDEX : [];
+  const normalize = (value) => (value || '').toLowerCase().replace(/[\s:：–—-]/g, '');
+  const aliases = { sam: '后缀自动机', hld: '树链剖分', bit: '树状数组', scc: '强连通分量', lct: 'linkcut', mcmf: '最小费用流' };
+  const rank = (name, query) => {
+    const key = normalize(name);
+    return key === query ? 100 : key.startsWith(query) ? 80 : key.includes(query) ? 60 : 0;
+  };
+  let links = [], selected = 0;
+  const selectResult = (index) => {
+    if (!links.length) return;
+    links[selected]?.removeAttribute('aria-current');
+    selected = (index+links.length) % links.length;
+    links[selected].setAttribute('aria-current', 'true');
+    links[selected].scrollIntoView({ block: 'nearest' });
+  };
+  const renderResults = () => {
+    const query = normalize(input.value);
+    const ranked = [];
+    results.replaceChildren();
+    links = [];
+    selected = 0;
+    if (!query || !entries.length) {
+      const hint = document.createElement('p');
+      hint.className = 'search-empty';
+      hint.textContent = entries.length ? '试试 NTT、后缀自动机 或 lineEdges' : '未加载搜索索引。';
+      results.append(hint);
       return;
     }
-
-    const ranked = searchItems
-      .map((item) => {
-        const title = normalizeSearchText(item.title || '');
-        const category = normalizeSearchText(item.category || '');
-        const purpose = normalizeSearchText(item.purpose || '');
-        const complexity = normalizeSearchText(item.complexity || '');
-        let score = 0;
-        if (title === query) score += 120;
-        else if (title.startsWith(query)) score += 80;
-        else if (title.includes(query)) score += 55;
-        if (category.includes(query)) score += 25;
-        if (purpose.includes(query)) score += 18;
-        if (complexity.includes(query)) score += 8;
-        return { item, score };
-      })
-      .filter((entry) => entry.score > 0)
-      .sort((left, right) => right.score - left.score || left.item.title.localeCompare(right.item.title, 'zh-CN'))
-      .slice(0, 12);
-
-    if (!ranked.length) {
-      const empty = document.createElement('p');
-      empty.className = 'search-empty';
-      empty.textContent = `没有找到“${searchInput.value.trim()}”。`;
-      searchResults.append(empty);
-      return;
+    for (const item of entries) {
+      let score = Math.max(rank(item.title, query), Object.hasOwn(aliases, query) ? rank(item.title, aliases[query]) : 0);
+      let target;
+      for (const part of item.targets) {
+        const value = rank(part.title, query)-10;
+        if (value > score) { score = value; target = part; }
+      }
+      if (!score && normalize(item.category).includes(query)) score = 30;
+      if (!score && normalize(item.purpose).includes(query)) score = 20;
+      if (!score && normalize(item.complexity).includes(query)) score = 10;
+      if (score) ranked.push({ item, target, score });
     }
-
-    const fragment = document.createDocumentFragment();
-    ranked.forEach(({ item }) => {
+    ranked.sort((a, b) => b.score-a.score);
+    for (const { item, target } of ranked) {
       const link = document.createElement('a');
+      link.href = body.dataset.root + item.path + (target ? '#' + target.id : '');
       link.className = 'search-result';
-      link.href = `${rootHref}${item.path}`;
       const title = document.createElement('strong');
       title.textContent = item.title;
       const category = document.createElement('small');
       category.textContent = item.category;
-      const purpose = document.createElement('p');
-      purpose.textContent = item.purpose || item.complexity || '打开模板查看说明与代码。';
-      link.append(title, category, purpose);
-      fragment.append(link);
-    });
-    searchResults.append(fragment);
+      const summary = document.createElement(target ? 'code' : 'p');
+      summary.textContent = target?.title || item.purpose || item.complexity || '';
+      link.append(title, category, summary);
+      link.addEventListener('click', () => dialog.close());
+      links.push(link);
+      results.append(link);
+    }
+    if (!links.length) {
+      const empty = document.createElement('p');
+      empty.className = 'search-empty';
+      empty.textContent = `没有找到“${input.value.trim()}”`;
+      results.append(empty);
+    }
+    results.scrollTop = 0;
+    selectResult(0);
   };
 
-  searchInput?.addEventListener('input', renderSearchResults);
-  searchDialog?.addEventListener('click', (event) => {
-    if (event.target === searchDialog) closeSearch();
+  const openSearch = () => {
+    setMenu(false);
+    if (!dialog.open) dialog.showModal();
+    renderResults();
+    input.focus();
+    input.select();
+  };
+  all('.search-open').forEach((button) => button.addEventListener('click', openSearch));
+  find('.search-close').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+  input.addEventListener('input', renderResults);
+  input.addEventListener('keydown', (event) => {
+    if (event.isComposing || !links.length) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      selectResult(selected + (event.key === 'ArrowDown' ? 1 : -1));
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      links[selected].click();
+    }
   });
-
   document.addEventListener('keydown', (event) => {
-    const target = event.target;
-    const editing = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
-    if (event.key === '/' && !editing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    if (event.isComposing) return;
+    if (dialog.open && event.key === 'Escape') {
+      event.preventDefault();
+      dialog.close();
+      return;
+    }
+    if (dialog.open || event.target.matches('input, textarea, [contenteditable]')) return;
+    if (event.key === 'Escape') {
+      setMenu(false);
+      const selection = getSelection();
+      if (wordBar && matches.some((node) => node.contains(selection?.anchorNode))) selection.removeAllRanges();
+      clearWord();
+    }
+    if (event.altKey && matches.length && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
+      event.preventDefault();
+      moveWord(event.key === 'ArrowDown' ? 1 : -1);
+    }
+    const shortcut = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k';
+    if (!event.altKey && (shortcut || (event.key === '/' && !event.ctrlKey && !event.metaKey))) {
       event.preventDefault();
       openSearch();
     }
-    if (event.key === 'Escape') closeNavigation();
   });
 })();

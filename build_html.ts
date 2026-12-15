@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { bundledLanguages, codeToTokens, type BundledLanguage, type ThemedToken } from '../../../../../projects/markdown2pdf/node_modules/shiki';
 import { renderMarkdownDocument } from '../../../../../projects/markdown2pdf/src/html';
 import type { ExportConfig } from '../../../../../projects/markdown2pdf/src/config';
 
@@ -233,43 +234,277 @@ function rewriteMarkdownLinks(
   return parts.join('');
 }
 
-function extractRenderedCodeBlocks(html: string): string[] {
-  return [...html.matchAll(/<pre\b[^>]*class="[^"]*shiki[^"]*"[^>]*>[\s\S]*?<\/pre>/gi)]
-    .map((match) => match[0]);
+type CodeTint = '' | 'keyword' | 'type' | 'namespace' | 'function' | 'macro' | 'number' | 'string' | 'comment';
+interface CodePart {
+  text: string;
+  scope: string;
+  literal: boolean;
+  tint: CodeTint;
+}
+const idPattern = '[_\\p{ID_Start}][_\\p{ID_Continue}]*';
+const cppWord = new RegExp(`^${idPattern}`, 'u');
+const wordPattern = new RegExp(`${idPattern}|[()[\\]{}]`, 'gu');
+const cppBuiltins = new Set('auto bool char char8_t char16_t char32_t double float int long short signed unsigned void wchar_t __int128 __int128_t __uint128_t'.split(' '));
+const cppTemplates = new Set(
+  ('array vector deque list forward_list map multimap unordered_map unordered_multimap set multiset unordered_set ' +
+    'unordered_multiset stack queue priority_queue basic_string basic_string_view bitset pair tuple complex ratio ' +
+    'function optional variant span allocator unique_ptr shared_ptr weak_ptr reference_wrapper integral_constant ' +
+    'less greater hash numeric_limits iterator_traits reverse_iterator move_iterator initializer_list').split(' ')
+);
+const cppAliases = new Set(
+  ('string wstring u8string u16string u32string string_view wstring_view u8string_view u16string_view u32string_view ' +
+    'istream ostream iostream ifstream ofstream fstream istringstream ostringstream stringstream size_t ptrdiff_t ' +
+    'int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t intptr_t uintptr_t mt19937 mt19937_64 ' +
+    'i64 u64 i128 u128 pii Point Line Circle Poly').split(' ')
+);
+
+function colorParts(tokens: ThemedToken[][]): CodePart[][] {
+  return tokens.map((line) => line.flatMap((token) =>
+    (token.explanation ?? [{ content: token.content, scopes: [] }]).map(({ content: text, scopes }) => {
+      const names = scopes.map((scope) => scope.scopeName);
+      const scope = names.at(-1) ?? '';
+      let tint: CodeTint = '';
+      if (names.some((s) => /^(comment|punctuation\.definition\.comment)\b/.test(s))) tint = 'comment';
+      else if (token.color?.toLowerCase() === '#ce9178' || names.some((s) =>
+        /^(string|punctuation\.definition\.string|constant\.character)\b/.test(s))) tint = 'string';
+      else if (/^(constant\.numeric|keyword\.other\.unit|punctuation\.separator\.constant\.numeric)\b/.test(scope)) tint = 'number';
+      else if (/^entity\.name\.(namespace|scope-resolution)\b/.test(scope)) tint = 'namespace';
+      else if (/^entity\.name\..+\.preprocessor\./.test(scope) || /^punctuation\.definition\.directive\./.test(scope)) tint = 'macro';
+      else if (/^(entity\.name\.type|support\.(type|class))\b/.test(scope)) tint = 'type';
+      else if (/^(entity\.name\.function|support\.function|meta\.function-call\.generic\.python)\b/.test(scope)) tint = 'function';
+      else if (/^(storage\.|keyword\.(?!operator\.)|keyword\.operator\.(cast|new|delete|sizeof|alignof|alignas|typeid|noexcept|and|or|not|xor|is|in)\b|constant\.language\.|variable\.language\.)/.test(scope)) tint = 'keyword';
+      // 只有注释、字符串和数值不参与同名标识符查询。
+      const literal = tint === 'comment' || tint === 'string' || tint === 'number';
+      return { text, scope, literal, tint };
+    })
+  ));
 }
 
-function markCodeTheme(pre: string, theme: 'light' | 'dark'): string {
-  return pre.replace('<pre', `<pre data-code-theme="${theme}"`);
-}
-
-function wrapRenderedCodeBlocks(html: string, lightHtml: string, fences: CodeFence[]): string {
-  const lightBlocks = extractRenderedCodeBlocks(lightHtml);
-  if (lightBlocks.length !== fences.length) {
-    throw new Error(`Rendered ${lightBlocks.length} light code blocks, but the Markdown source contains ${fences.length}.`);
+// 只补全比赛模板中常见的类型上下文，不把分词器当成 C++ 语义分析器。
+function cppColors(parts: CodePart[][]): Map<number, CodeTint> {
+  const source = parts.map((line) => line.map((part) => part.literal ? ' '.repeat(part.text.length) : part.text).join('')).join('\n');
+  const words: { text: string; scope: string; tint: CodeTint; start: number; end: number }[] = [];
+  let offset = 0;
+  for (const line of parts) {
+    for (const part of line) {
+      if (!part.literal) {
+        for (const match of part.text.matchAll(wordPattern)) {
+          const text = match[0], start = offset + match.index!;
+          if (cppWord.test(text)) words.push({ text, start, end: start + text.length, scope: part.scope, tint: part.tint });
+        }
+      }
+      offset += part.text.length;
+    }
+    offset++;
   }
-  let index = 0;
-  const wrapped = html.replace(/<pre\b[^>]*class="[^"]*shiki[^"]*"[^>]*>[\s\S]*?<\/pre>/gi, (pre) => {
-    const fence = fences[index];
-    if (!fence) throw new Error('Rendered more code blocks than the Markdown source contains.');
-    const lightPre = lightBlocks[index++];
-    const label = fence.language === 'cpp' ? 'C++' : fence.language === 'py' ? 'Python' : fence.language;
-    return [
-      '<div class="code-block">',
-      '  <div class="code-toolbar">',
-      `    <span class="code-language">${escapeHtml(label)}</span>`,
-      '    <button class="copy-code-button" type="button">复制代码</button>',
-      '  </div>',
-      markCodeTheme(lightPre, 'light'),
-      markCodeTheme(pre, 'dark'),
-      `  <textarea class="code-source" tabindex="-1" aria-hidden="true">${escapeHtml(fence.code)}</textarea>`,
-      '</div>',
-    ].join('\n');
+
+  const wordAt = new Map(words.map((word) => [word.start, word]));
+  const local = new Set<string>(), macros = new Set<string>();
+  const typeDeclarations = new Set<number>();
+  const addType = ({ text, start }: typeof words[number]) => {
+    local.add(text);
+    typeDeclarations.add(start);
+  };
+  for (const word of words) {
+    const before = source.slice(Math.max(0, word.start-70), word.start);
+    const after = source.slice(word.end);
+    if (/\b(?:class|struct|union|enum(?:\s+class)?)\s+$/.test(before) ||
+        (/\busing\s+$/.test(before) && /^\s*=(?!=)/.test(after))) addType(word);
+    if (/\btypedef\b[^;{}\n]*\s+$/.test(before) && /^\s*;/.test(after)) addType(word);
+    if (/(?:^|\n)\s*#\s*define\s+$/.test(before)) macros.add(word.text);
+  }
+
+  // 跳过模板实参内成组的表达式。< > 仅作类型上下文判断，不参与彩色括号配对。
+  const templateEnd = (start: number) => {
+    if (source[start] !== '<' || source[start+1] === '<' || source[start+1] === '=' || source[start+1] === '>') return -1;
+    let depth = 1, group = 0;
+    for (let at = start+1; at < Math.min(source.length, start+600); at++) {
+      const c = source[at];
+      if (c === '(' || c === '[' || c === '{') group++;
+      else if (c === ')' || c === ']' || c === '}') {
+        if (!group) return -1;
+        group--;
+      } else if (!group) {
+        if (c === ';' || c === '=' || source.startsWith('&&', at) || source.startsWith('||', at)) return -1;
+        if (c === '<') depth++;
+        if (c === '>' && --depth === 0) return at+1;
+      }
+    }
+    return -1;
+  };
+
+  const afterSpace = (at: number) => at + (source.slice(at).match(/^\s*/)?.[0].length ?? 0);
+  const templateClose = (end: number) => templateEnd(afterSpace(end));
+  const deducedDecl = new RegExp(`^\\s+${idPattern}\\s*[(={]`, 'u');
+  const hasAlias = (text: string) => local.has(text) || cppAliases.has(text);
+  const isKnown = (text: string) => hasAlias(text) || cppBuiltins.has(text) || cppTemplates.has(text);
+
+  // 局部同名变量优先于类型猜测，例如 int vector; vector < hi > lo。
+  const scopeAt = new Int32Array(source.length);
+  const scopeEnds = new Map<number, number>();
+  const stack = [-1];
+  for (let at = 0; at < source.length; at++) {
+    scopeAt[at] = stack.at(-1)!;
+    if (source[at] === '{') stack.push(at);
+    if (source[at] === '}' && stack.length > 1) scopeEnds.set(stack.pop()!, at);
+  }
+  const valueNames = new Map<string, { start: number; end: number }[]>();
+  const values = new Set<number>();
+  const noteValue = (word: typeof words[number]) => {
+    if (values.has(word.start) || typeDeclarations.has(word.start)) return;
+    values.add(word.start);
+    if (!isKnown(word.text)) return;
+    const after = source.slice(word.end);
+    const body = /^variable\.parameter\./.test(word.scope) ? after.match(/^[^;{}]*\)\s*[^;{}]*\{/) : null;
+    const scope = body ? word.end + body[0].length-1 : scopeAt[word.start];
+    const spans = valueNames.get(word.text) ?? [];
+    spans.push({ start: word.start, end: scopeEnds.get(scope) ?? source.length });
+    valueNames.set(word.text, spans);
+  };
+  for (const word of words) {
+    if (/^variable\.parameter\./.test(word.scope)) noteValue(word);
+    if (!cppBuiltins.has(word.text) && !hasAlias(word.text) && !cppTemplates.has(word.text)) continue;
+    const close = templateClose(word.end);
+    if (cppTemplates.has(word.text) && close < 0 && !deducedDecl.test(source.slice(word.end))) continue;
+    const rest = source.slice(close < 0 ? word.end : close);
+    const prefix = rest.match(/^\s*(?:(?:const\b|volatile\b|[*&])\s*)*/)?.[0] ?? '';
+    if (prefix.length === 0) continue;
+    const name = wordAt.get((close < 0 ? word.end : close) + prefix.length);
+    if (!name || cppBuiltins.has(name.text) || /^(?:const|volatile|return|operator)$/.test(name.text)) continue;
+    if (/^entity\.name\.function\.(definition|prototype)\b/.test(name.scope)) continue;
+    if (/[;=,{()[\]]/.test(source[afterSpace(name.end)] ?? '')) noteValue(name);
+  }
+
+  const roles = new Map<number, CodeTint>();
+  for (const { text: word, start, end, scope, tint } of words) {
+    const before = source.slice(Math.max(0, start-110), start);
+    const after = source.slice(end);
+    const close = templateClose(end);
+    const namespace = before.match(/([_\p{ID_Start}][_\p{ID_Continue}]*)\s*::\s*$/u)?.[1];
+    const std = /(?:^|[^:\w])(?:::)?std\s*::\s*(?:(?:pmr|chrono|ranges|filesystem|__cxx11)\s*::\s*)*$/.test(before);
+    const member = /(?:\.|->)\s*$/.test(before) && !scope.startsWith('storage.type.return-type');
+    const hidden = !std && (valueNames.get(word)?.some((v) => v.start <= start && start < v.end) ?? false);
+    const templateType = cppTemplates.has(word) &&
+      (close >= 0 || /^\s*[{]/.test(after) || std || deducedDecl.test(after));
+    // 已有合适的命名空间、形参类型、显式泛型、cast 或构造上下文才补类型。
+    const aliasUse = hasAlias(word) && (tint === 'type' || scope.includes('constructor') ||
+      std || close >= 0 || /^\s*(?:[\w*&({]|::)/.test(after) || /[<,]\s*$/.test(before) && /^\s*[,>]/.test(after) ||
+      /[<(]\s*$/.test(before) && /^\s*[>)]/.test(after));
+    const nestedType = /^(?:iterator|const_iterator|reverse_iterator|const_reverse_iterator|value_type|size_type|difference_type|iterator_category)$/.test(word) &&
+      /(?:>|\b[_\p{ID_Start}][_\p{ID_Continue}]*)\s*::\s*$/u.test(before) && tint !== 'function' &&
+      (/^\s*(?:[\w*&]|[,>;])/.test(after) || /\btypename\b[^;{}]*$/.test(before));
+    let role = tint;
+    if (typeDeclarations.has(start)) role = 'type';
+    else if (cppBuiltins.has(word)) role = 'keyword';
+    else if (macros.has(word) && !namespace && !member && !hidden) role = 'macro';
+    else if (values.has(start) || hidden) role = '';
+    else if (!member && (nestedType || ((!namespace || std) && (templateType || aliasUse)))) role = 'type';
+    else if (scope === 'entity.name.type.template.cpp' &&
+      !/\b(?:class|typename|struct)\s+$/.test(before)) role = '';
+    else if (scope.startsWith('entity.name.function.call.initializer.') ||
+      scope.startsWith('entity.name.type.parameter') && /^\s*[+/%^!=]/.test(after)) role = '';
+    roles.set(start, role);
+  }
+  return roles;
+}
+
+
+// Shiki 与 Markdown 渲染器共用同一份离线语法库。只保存一套 DOM，两种配色共用。
+function renderEditor(tokens: ThemedToken[][], text: string, cpp: boolean): string {
+  const parts = colorParts(tokens);
+  const roles = cpp ? cppColors(parts) : null;
+  const lines = text.split('\n');
+  const stack: { char: string; row: number; col: number; pos: number }[] = [];
+  const html = lines.map(() => [] as string[]);
+  const guides = lines.map(() => [] as string[]);
+  const opens = '([{', closes = ')]}';
+  const bracket = (char: string, row: number, col: number) => {
+    const pos = html[row].push(char)-1;
+    if (opens.includes(char)) {
+      stack.push({ char, row, col, pos });
+      return;
+    }
+    const start = stack[stack.length-1];
+    if (!start || opens.indexOf(start.char) !== closes.indexOf(char)) return;
+    stack.pop();
+    const cls = `depth-${stack.length%3}`;
+    html[start.row][start.pos] = `<span class="br ${cls}">${start.char}</span>`;
+    html[row][pos] = `<span class="br ${cls}">${char}</span>`;
+
+    // 引导线仅用于可准确按等宽字符定位的列。行号和线均不向代码里插入字符。
+    if (/[^\x20-\x7e]/.test(lines[start.row].slice(0, start.col) + lines[row].slice(0, col))) return;
+    const single = row === start.row;
+    if (!single && lines[row].slice(0, col).trim()) return;
+    const left = single ? start.col+1 : col;
+    const width = single ? col-left : Math.max(0, start.col-col);
+    if (single && width === 0) return;
+    guides[start.row].push(
+      `<i aria-hidden="true" class="guide ${cls}${single ? '' : ' vertical'}"` +
+      ` style="left:${left}ch;width:${width}ch;height:${Math.max(0, row-start.row-1)}lh"></i>`
+    );
+  };
+
+  let offset = 0;
+  parts.forEach((line, row) => {
+    const out = html[row];
+    let col = 0;
+    for (const { text: content, tint, literal } of line) {
+      if (literal || (tint === 'macro' && content === '#')) {
+        out.push(`<span class="${tint}">${escapeHtml(content)}</span>`);
+      } else {
+        let at = 0;
+        for (const match of content.matchAll(wordPattern)) {
+          out.push(escapeHtml(content.slice(at, match.index)));
+          const word = match[0], position = col + match.index!;
+          if (opens.includes(word) || closes.includes(word)) bracket(word, row, position);
+          else {
+            const role = roles?.get(offset + position) ?? tint;
+            out.push(`<span class="ident${role ? ' ' + role : ''}">${escapeHtml(word)}</span>`);
+          }
+          at = match.index! + word.length;
+        }
+        out.push(escapeHtml(content.slice(at)));
+      }
+      col += content.length;
+    }
+    if (col !== lines[row].length) throw new Error(`Token length mismatch at line ${row+1}`);
+    offset += col+1;
   });
+  return html.map((parts, row) =>
+    `<span class="line">${guides[row].join('')}${parts.join('')}</span>`
+  ).join('\n');
+}
 
-  if (index !== fences.length) {
-    throw new Error(`Rendered ${index} code blocks, but the Markdown source contains ${fences.length}.`);
-  }
-  return wrapped;
+async function renderCodeBlock(fence: CodeFence, index: number, total: number): Promise<string> {
+  const lang = fence.language === 'py' ? 'python' : fence.language;
+  const label = lang === 'cpp' ? 'C++' : lang === 'python' ? 'Python' : lang;
+  const text = fence.code.replace(/\n$/, '');
+  const grammar = Object.hasOwn(bundledLanguages, lang) ? lang as BundledLanguage : 'text';
+  const { tokens } = await codeToTokens(text, { lang: grammar, theme: 'dark-plus', includeExplanation: 'scopeName' });
+  const step = (n: number, title: string, arrow: string) => n > 0 && n <= total
+    ? `<a href="#code-${n}" title="${title}" aria-label="${title}">${arrow}</a>` : '';
+  return [
+    `<div class="code-block" id="code-${index}">`,
+    '  <div class="code-toolbar">',
+    `    <span class="code-language">${escapeHtml(label)}</span><span class="line-count">${tokens.length} 行</span>`,
+    total > 1 ? `<span class="code-step">${step(index-1, '上一段代码', '↑')}${index}/${total}${step(index+1, '下一段代码', '↓')}</span>` : '',
+    '    <span class="code-hint">双击标识符查找同名项</span>',
+    '    <div class="word-nav" hidden>',
+    '      <span class="word-status" aria-live="polite"></span>',
+    '      <button type="button" data-word="-1" aria-label="上一处" title="上一处 (Alt+↑)">↑</button>',
+    '      <button type="button" data-word="1" aria-label="下一处" title="下一处 (Alt+↓)">↓</button>',
+    '      <button type="button" data-word="0" aria-label="清除高亮" title="清除高亮 (Esc)">×</button>',
+    '    </div>',
+    '    <div class="code-size">',
+    '      <button type="button" data-zoom="-1" title="减小字号" aria-label="减小代码字号">A−</button>',
+    '      <button type="button" data-zoom="1" title="增大字号" aria-label="增大代码字号">A+</button>',
+    '    </div>',
+    '    <button class="copy-code-button" type="button" aria-live="polite">复制代码</button>',
+    '  </div>',
+    `  <pre class="shiki" tabindex="0" aria-label="${escapeAttribute(label)} 只读代码，双击标识符高亮同名项"><code>${renderEditor(tokens, text, lang === 'cpp')}</code></pre>`,
+    `  <textarea class="code-source" tabindex="-1" aria-hidden="true">${escapeHtml(fence.code)}</textarea>`,
+    '</div>',
+  ].join('\n');
 }
 
 async function renderMarkdownBody(
@@ -295,17 +530,11 @@ async function renderMarkdownBody(
   const fences = extractCodeFences(rewritten);
   if (!fences.length) return body.trim();
 
-  const lightRendered = await renderMarkdownDocument({
-    sourcePath: path.join(workspaceRoot, document.sourceRelative.replace(/\//g, path.sep)),
-    content: rewritten,
-    config: { ...renderConfig, codeTheme: 'github-light' },
-    includeToc: false,
-    autoTypesetMath: false,
-    mathJaxScriptSource: 'mathjax-placeholder.js',
-  });
-  const lightBody = lightRendered.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1];
-  if (lightBody === undefined) throw new Error(`Unable to extract light rendered body for ${document.sourceRelative}`);
-  return wrapRenderedCodeBlocks(body.trim(), lightBody.trim(), fences);
+  const blocks = await Promise.all(fences.map((fence, i) => renderCodeBlock(fence, i+1, fences.length)));
+  let index = 0;
+  const html = body.trim().replace(/<pre\b[^>]*class="[^"]*shiki[^"]*"[^>]*>[\s\S]*?<\/pre>/gi, () => blocks[index++]);
+  if (index !== blocks.length) throw new Error(`Code block count mismatch: ${document.sourceRelative}`);
+  return html;
 }
 
 function extractRenderedSections(
@@ -514,23 +743,42 @@ function buildPolyBundle(allDocuments: TemplateDocument[]): string {
   return bundle;
 }
 
+const symbols = {
+  search: '<circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/>',
+  moon: '<path d="M20.5 14.4A9 9 0 0 1 9.6 3.5a9 9 0 1 0 10.9 10.9Z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+  print: '<path d="M6 8V3h12v5M6 17H3V8h18v9h-3m-12-3h12v7H6zM17 11h1"/>',
+  list: '<path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/>',
+  up: '<path d="M12 20V4m-7 7 7-7 7 7"/>',
+  arrow: '<path d="M4 12h16m-7-7 7 7-7 7"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  hash: '<path d="M10 3 6 21M18 3l-4 18M4 9h17M3 15h17"/>',
+  triangle: '<path d="m5 17 5.5-11M13 6l6 11M6 19h12"/><circle cx="4" cy="19" r="2"/><circle cx="20" cy="19" r="2"/><circle cx="12" cy="4" r="2"/>',
+  tree: '<path d="M12 8v4m-7 4v-4h14v4"/><rect x="9" y="2" width="6" height="6" rx="1.4"/><rect x="2" y="16" width="6" height="6" rx="1.4"/><rect x="16" y="16" width="6" height="6" rx="1.4"/>',
+  graph: '<path d="m6 7 4 10M7 5l10 3M7 18l10-8M7 17l11 2"/><circle cx="5" cy="5" r="2.3"/><circle cx="19" cy="8.5" r="2.3"/><circle cx="5" cy="18" r="2.3"/><circle cx="20" cy="19" r="2.3"/>',
+  wave: '<path d="M2 12c4-22 14 22 20 0M2 16c5 0 5-8 10-8s5 8 10 8"/>',
+  code: '<path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 3l-4 18"/>',
+};
+
+function icon(name: keyof typeof symbols): string {
+  return `<svg class="icon icon-${name}" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${symbols[name]}</svg>`;
+}
+
 function renderHeader(outputRelative: string): string {
   const home = relativeHref(outputRelative, 'index.html');
-  const templateIndex = relativeHref(outputRelative, '模板/index.html');
+  const index = relativeHref(outputRelative, '模板/index.html');
+  const pdf = `${outputRootHref(outputRelative)}../pdf/算法竞赛模板-打印版.pdf`;
   return [
-    '<header class="site-header">',
-    '  <div class="site-header-inner">',
-    `    <a class="site-brand" href="${escapeAttribute(home)}"><span>ACM / ICPC</span><strong>算法模板</strong></a>`,
-    '    <nav class="header-nav" aria-label="主导航">',
-    `      <a href="${escapeAttribute(templateIndex)}">完整目录</a>`,
-    '    </nav>',
-    '    <div class="header-actions">',
-    '      <button class="header-button search-open" type="button" aria-haspopup="dialog">搜索 <kbd>/</kbd></button>',
-    '      <button class="header-button theme-toggle" type="button" aria-label="切换配色模式">亮色</button>',
-    '      <button class="header-button nav-toggle" type="button" aria-expanded="false">目录</button>',
-    '    </div>',
+    '<header class="site-header"><div class="site-header-inner">',
+    `  <a class="site-brand" href="${escapeAttribute(home)}"><span class="stripes" aria-hidden="true"></span>CirnoNine</a>`,
+    `  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-sidebar">${icon('list')}目录</button>`,
+    `  <a class="index-link" href="${escapeAttribute(index)}">完整目录</a>`,
+    '  <div class="header-actions">',
+    `    <button class="search-open" type="button" aria-haspopup="dialog" aria-label="搜索模板">${icon('search')}<span>搜索模板或接口</span><kbd>/</kbd></button>`,
+    `    <a class="print-link" href="${escapeAttribute(pdf)}" aria-label="打开 PDF 打印版" title="打开 PDF 打印版">${icon('print')}<span>打印版</span></a>`,
+    `    <button class="theme-toggle" type="button" aria-label="切换配色">${icon('moon')}${icon('sun')}</button>`,
     '  </div>',
-    '</header>',
+    '</div></header>',
   ].join('\n');
 }
 
@@ -561,7 +809,7 @@ function renderSidebar(
       '<section class="sidebar-group">',
       '  <div class="sidebar-group-header">',
       `    <a class="sidebar-category-link" href="${escapeAttribute(relativeHref(outputRelative, category.index.outputRelative))}"${category.index.outputRelative === activeOutput ? ' aria-current="page"' : ''}><span>${escapeHtml(category.title)}</span><small>${category.documents.length}</small></a>`,
-      `    <button class="sidebar-group-toggle" type="button" aria-expanded="${isCurrent ? 'true' : 'false'}" aria-controls="${listId}">${isCurrent ? '收起' : '展开'}</button>`,
+      `    <button class="sidebar-group-toggle" type="button" aria-label="展开或收起${escapeAttribute(category.title)}" aria-expanded="${isCurrent ? 'true' : 'false'}" aria-controls="${listId}">${icon('down')}</button>`,
       '  </div>',
       `  <ol id="${listId}"${isCurrent ? '' : ' hidden'}>${items}</ol>`,
       '</section>',
@@ -581,19 +829,30 @@ function renderSidebar(
 
 function renderSearchDialog(): string {
   return [
-    '<dialog class="search-dialog">',
-    '  <form method="dialog" class="search-panel">',
-    '    <div class="search-field">',
-    '      <label for="site-search">搜索模板</label>',
-    '      <button class="search-close" value="close" aria-label="关闭搜索" type="submit">关闭</button>',
-    '      <input id="site-search" type="search" autocomplete="off" placeholder="输入算法名称、用途或复杂度">',
+    '<dialog class="search-dialog" aria-label="搜索模板">',
+    '  <div class="search-panel">',
+    `    <div class="search-field">${icon('search')}`,
+    '      <input id="site-search" type="search" aria-label="搜索算法、小节或接口" autocomplete="off" spellcheck="false" placeholder="搜索算法、小节或接口" autofocus>',
+    '      <button class="search-close" aria-label="关闭搜索" type="button">Esc</button>',
     '    </div>',
-    '    <div class="search-results" aria-live="polite">',
-    '      <p class="search-empty">输入关键词开始搜索。</p>',
-    '    </div>',
-    '  </form>',
+    '    <div class="search-results" aria-live="polite"></div>',
+    '    <div class="search-tips"><span>↑ ↓ 选择</span><span>Enter 打开</span><span>Esc 关闭</span></div>',
+    '  </div>',
     '</dialog>',
   ].join('\n');
+}
+
+// 从已有说明表的第一列提取接口，搜索后直接定位到该行。
+function indexInterfaces(body: string, targets: RenderedSection[]): string {
+  return body.replace(/<tr>\s*<td\b[^>]*>([\s\S]*?)<\/td>/g, (row, cell: string) => {
+    const names = [...cell.matchAll(/<code>([^<]+)<\/code>/g)].map((m) => m[1])
+      .filter((s) => /[A-Za-z_]/.test(s));
+    if (!names.length) return row;
+    const id = `api-${targets.length+1}`;
+    const title = names.join(' / ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+    targets.push({ id, title });
+    return row.replace('<tr>', `<tr id="${id}">`);
+  });
 }
 
 function renderBreadcrumbs(document: TemplateDocument): string {
@@ -607,7 +866,9 @@ function renderBreadcrumbs(document: TemplateDocument): string {
     );
   }
   items.push(`<span aria-current="page">${escapeHtml(document.title)}</span>`);
-  return `<nav class="breadcrumbs" aria-label="面包屑">${items.join('<span aria-hidden="true">/</span>')}</nav>`;
+  const jump = document.kind === 'document' && extractCodeFences(document.markdown).length
+    ? `<a class="jump-code" href="#code-1">${icon('code')}看代码</a>` : '';
+  return `<nav class="breadcrumbs" aria-label="面包屑">${items.join('<span aria-hidden="true">/</span>')}${jump}</nav>`;
 }
 
 function renderPager(document: TemplateDocument, orderedDocuments: TemplateDocument[]): string {
@@ -691,62 +952,59 @@ function renderSiteShell(input: {
     `<body data-root="${escapeAttribute(rootHref)}"${input.home ? ' class="home-page"' : ''}>`,
     renderHeader(input.outputRelative),
     layout,
+    `<button type="button" class="back-top" title="返回顶部" aria-label="返回顶部" hidden>${icon('up')}</button>`,
     renderSearchDialog(),
     '</body>',
     '</html>',
   ].join('\n');
 
-  return html.replace(/[—–]/g, '-');
+  return html;
 }
 
-function renderHomepage(
-  categories: CategoryRecord[],
-  codePreview: string,
-  outputRelative = 'index.html'
-): string {
-  const categoryLinks = categories.map((category, index) => [
-    `<a class="home-category home-category-${index + 1}" href="${escapeAttribute(relativeHref(outputRelative, category.index.outputRelative))}">`,
-    `  <span>${String(index + 1).padStart(2, '0')}</span>`,
-    `  <strong>${escapeHtml(category.title)}</strong>`,
-    `  <p>${escapeHtml(categoryDescriptions[category.directory])}</p>`,
-    `  <small>${category.documents.length} 份模板</small>`,
-    '</a>',
-  ].join('\n')).join('\n');
-  const pdfHref = '../pdf/算法竞赛模板-打印版.pdf';
-
+function renderHomepage(categories: CategoryRecord[], codePreview: string, art: string): string {
+  const shortcuts = [[1,4,10], [1,4,7], [2,6,9], [4,5,8], [3,4,5], [1,2,5]];
+  const icons = ['hash', 'triangle', 'tree', 'graph', 'wave', 'code'] as const;
+  const abbreviations: Record<string, string> = {
+    '组合数与 O(1) 逆元': '组合数',
+    'Pollard–Rho 质因数分解': 'Pollard–Rho',
+    'i128 输入输出与常用函数重载': 'i128',
+    'Python math 库常用函数': 'Python math',
+  };
+  const count = categories.reduce((sum, category) => sum+category.documents.length, 0);
+  const link = (item: TemplateDocument) => escapeAttribute(relativeHref('index.html', item.outputRelative));
+  const cards = categories.map((category, i) => {
+    const links = shortcuts[i].map((n) => category.documents[n-1]).filter(Boolean);
+    return [
+      '<section class="home-category">',
+      `  <a class="category-title" href="${link(category.index)}">${icon(icons[i])}<strong>${escapeHtml(category.title)}</strong><small>${category.documents.length}</small>${icon('arrow')}</a>`,
+      '  <div class="category-shortcuts">',
+      ...links.map((item) => `    <a href="${link(item)}" title="${escapeAttribute(item.title)}">${escapeHtml(abbreviations[item.title] ?? item.title)}</a>`),
+      '  </div>',
+      '</section>',
+    ].join('\n');
+  }).join('\n');
   return [
     '<section class="home-hero">',
-    '  <div class="home-hero-copy">',
-    '    <h1><span>比赛模板，</span><span>随查随抄。</span></h1>',
-    '    <p>71 份模板，离线检索、公式速查、代码一键复制。</p>',
-    '    <div class="hero-actions">',
-    `      <a class="primary-button" href="${escapeAttribute(relativeHref(outputRelative, '模板/index.html'))}">浏览完整目录</a>`,
-    `      <a class="secondary-button" href="${escapeAttribute(pdfHref)}">打开打印版</a>`,
+    '  <div class="hero-copy">',
+    '    <p class="eyebrow">ICPC / CCPC</p>',
+    '    <h1>算法竞赛模板</h1>',
+    `    <button class="search-open" type="button" aria-haspopup="dialog">${icon('search')}<span>搜索算法、小节或接口</span><kbd>Ctrl K</kbd></button>`,
+    '    <div class="quick-links">',
+    `      <a href="#org">${icon('code')}比赛骨架</a>`,
+    `      <a href="./模板/05-多项式/index.html#poly-bundle-title">${icon('wave')}Poly 一键封装</a>`,
     '    </div>',
     '  </div>',
-    '  <div class="home-code-preview" aria-label="org.cpp 比赛骨架代码预览">',
-    codePreview,
-    '  </div>',
-    '</section>',
-    '<section class="home-stats" aria-label="模板统计">',
-    '  <div><strong>71</strong><span>独立模板</span></div>',
-    '  <div><strong>6</strong><span>主题分类</span></div>',
-    '  <div><strong>2</strong><span>离线产物</span></div>',
-    '  <p>HTML 负责查找与复制，PDF 负责打印与赛场翻阅。</p>',
+    `  <div class="hero-art">${art}</div>`,
     '</section>',
     '<section class="home-categories">',
-    '  <div class="home-section-heading">',
-    '    <h2>从问题类型进入</h2>',
-    '    <p>文件编号同时表示推荐阅读与打印顺序。</p>',
-    '  </div>',
-    `  <div class="home-category-grid">${categoryLinks}</div>`,
+    `  <h2>分类速查<span>${count} 份模板</span><a href="./模板/index.html">完整目录 ${icon('arrow')}</a></h2>`,
+    `  <div class="category-grid">${cards}</div>`,
     '</section>',
-    '<section class="home-quick-links">',
-    '  <h2>常用入口</h2>',
-    `  <a href="${escapeAttribute(relativeHref(outputRelative, '模板/05-多项式/index.html'))}"><strong>Poly 一键封装</strong><span>在多项式目录直接复制完整命名空间</span></a>`,
-    `  <a href="${escapeAttribute(pdfHref)}"><strong>A4 打印版</strong><span>带目录、页码和适合纸张阅读的排版</span></a>`,
+    '<section class="home-code-preview" id="org">',
+    '  <h2>比赛骨架<span>org.cpp</span></h2>',
+    codePreview,
     '</section>',
-    '<footer class="home-footer"><span>CirnoNine</span><span>Algorithm Competition Notebook</span></footer>',
+    '<footer class="site-footer"><span>CirnoNine</span><span>ICPC / CCPC</span></footer>',
   ].join('\n');
 }
 
@@ -779,19 +1037,7 @@ async function main(): Promise<void> {
   );
   await writeFile('assets/poly-bundle.cpp', polyBundle);
 
-  const searchIndex = documents.map((document) => ({
-    title: document.title,
-    category: document.categoryTitle,
-    purpose: document.purpose,
-    complexity: document.complexity,
-    path: document.outputRelative,
-  }));
-  await writeFile(
-    'assets/search-index.js',
-    `window.SEARCH_INDEX=${JSON.stringify(searchIndex)
-      .replace(/[—–]/g, '-')
-      .replace(/</g, '\\u003c')};\n`
-  );
+  const searchIndex = [];
 
   for (const document of allRenderable) {
     let renderedBody = await renderMarkdownBody(document, sourceOutputMap);
@@ -799,6 +1045,17 @@ async function main(): Promise<void> {
       renderedBody = `${renderPolyBundlePanel(polyBundle)}\n${renderedBody}`;
     }
     const activeSections = extractRenderedSections(document, renderedBody);
+    if (document.kind === 'document') {
+      const targets = [...activeSections];
+      renderedBody = indexInterfaces(renderedBody, targets);
+      searchIndex.push({
+        title: document.title, category: document.categoryTitle,
+        purpose: document.purpose, complexity: document.complexity,
+        path: document.outputRelative, targets,
+      });
+    }
+    renderedBody = renderedBody.replace(/<table>[\s\S]*?<\/table>/g,
+      (table) => `<div class="table-scroll">${table}</div>`);
     const pageContent = [
       renderBreadcrumbs(document),
       `<article class="markdown-body">${renderedBody}</article>`,
@@ -816,6 +1073,11 @@ async function main(): Promise<void> {
     await writeFile(document.outputRelative, page);
   }
 
+  await writeFile(
+    'assets/search-index.js',
+    `window.SEARCH_INDEX=${JSON.stringify(searchIndex).replace(/</g, '\\u003c')};\n`
+  );
+  const art = await fs.readFile(path.join(workspaceRoot, 'contest-art.svg'), 'utf8');
   const org = (await fs.readFile(path.join(workspaceRoot, 'org.cpp'), 'utf8')).trimEnd();
   const previewDocument: TemplateDocument = {
     sourceRelative: 'org.cpp',
@@ -831,7 +1093,7 @@ async function main(): Promise<void> {
   const homepage = renderSiteShell({
     title: '主页',
     outputRelative: 'index.html',
-    content: renderHomepage(categories, preview),
+    content: renderHomepage(categories, preview, art),
     categories,
     description: '面向 ICPC、CCPC 与日常训练的中文算法竞赛模板，支持离线检索与代码复制。',
     home: true,
