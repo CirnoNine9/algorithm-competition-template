@@ -55,5 +55,5 @@ void operator*=(vector<int> &A, vector<int> B) {
     A.resize(need);
 }
 
-vector<int> operator*(vector<int> A, vector<int> B) {A *= move(B); return A;}
+vector<int> operator*(vector<int> A, vector<int> B) { A *= move(B); return A; }
 ```
