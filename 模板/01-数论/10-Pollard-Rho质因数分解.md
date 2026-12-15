@@ -1,78 +1,78 @@
 # Pollard–Rho 质因数分解
 
-> **用途：** 对 64 位整数进行 Miller–Rabin 素性判定，并用 Pollard–Rho 随机算法分解质因数。
+> **用途：** Miller–Rabin 判素，Pollard–Rho 分解质因数。
 >
-> **复杂度：** 固定底数的 Miller–Rabin 约为 $O(\log n)$ 次模乘；Pollard–Rho 分解的常用期望估计为 $O(n^{1/4})$，空间复杂度由递归深度与输出因子决定。
->
-> **依赖：** `rng`、支持三参数的 `qpow(a,b,mod)`、`i128`。模乘必须使用足够宽的中间类型。
+> 依赖 `rng` 和 `qpow(a, b, mod)`。快速幂中的乘法和平方都要用 `i128`。
 
-**已验证数据范围：** 正整数 $1\le n\le2^{63}-1$；当前 `i64` 与 `i128` 模乘实现可在此范围内正确判素并分解。
+| 操作/结构 | 含义 | 复杂度 | 备注 |
+|---|---|---|---|
+| `isPrime(n)` | 判断 $n$ 是否为质数 | $O(\log n)$ | 固定 $7$ 个底数 |
+| `pollardRho(n)` | 返回一个非平凡因子 | 期望 $O(\sqrt p)$ | $n$ 为合数，$p$ 为最小质因子 |
+| `factorize(n)` | 返回按质因子升序排列的 `{质因子, 指数}` | 期望 $O(n^{1/4})$ | $n=1$ 时返回空数组 |
 
-**常数参考（三组数据、三个随机种子，取各用例中位数的最大值）：** 分解 $100$ 个约 $10^{18}$、两个质因子均在 $[9\times10^8,10^9)$ 内的半素数，耗时约 $76.531\,\mathrm{ms}$。
+**已验证规模** $1\le n\le10^{18}$。
+
+**常数参考**（ms）
+
+| 操作 | 输入 | 耗时 |
+|---|---|---|
+| `isPrime` | $10^5$ 个 $[9\times10^8,10^9)$ 内的质数 | $233.1868$ |
+| `isPrime` | $10^5$ 个 $[9\times10^{17},10^{18})$ 内的质数 | $471.8574$ |
+| `factorize` | $100$ 个半素数，两个质因子均在 $[9\times10^8,10^9)$ 内 | $80.495$ |
 
 ```cpp
 const int TEST[] = {2, 325, 9375, 28178, 450775, 9780504, 1795265022};
 int lowbit(int x) {return x&-x;}
+
 bool isPrime(int n) {
-    if (n < 3 || n % 2 == 0) return n == 2;
-    if (n % 3 == 0) return n == 3;
-    int t = __lg(lowbit(n-1));
-    int u = (n-1)/(1ll<<t);
+    if (n < 3 || n%2 == 0) return n == 2;
+    if (n%3 == 0) return n == 3;
+    int t = __lg(lowbit(n-1)), u = (n-1)>>t;
     for (auto a : TEST) {
         if (a%n == 0) continue;
         a = qpow(a, u, n); // i128
         if (a == 1) continue;
-        bool flag = 0;
-        for (int i = 1; i <= t; i++, a = (i128)a*a%n) {
-            if (a == n-1) {
-                flag = 1;
-                break;
-            }
-        }
-        if (!flag) return 0;
+        for (int i = 1; i < t && a != n-1; i++) a = (i128)a*a%n;
+        if (a != n-1) return 0;
     }
     return 1;
 }
 
 int pollardRho(int n) {
-    if (n == 4) return 2;
-    int c;
-    auto f = [&](int x) {
-        return ((i128)x*x+c)%n;
-    };
-    while (1) { 
-        c = rng()%n;
-        int i = f(0), j = f(f(0));
-        for (int lim = 1; i != j; lim *= 2) {
-            if (lim > 128) lim = 128;
-            int g = 1;
-            for (int k = 0; k < lim && i != j; k++) {
-                g = (i128)g*abs(i-j)%n;
-                i = f(i), j = f(f(j));  
+    if (n%2 == 0) return 2;
+    if (n%3 == 0) return 3;
+    while (1) {
+        int c = rng()%(n-1)+1, y = 0, g = 1;
+        for (int len = 1; g == 1; len *= 2) {
+            int x = y;
+            for (int i = 1; i <= len; i++) {
+                y = ((i128)y*y+c)%n;
+                g = (i128)g*abs(x-y)%n;
+                if (i%128 == 0 || i == len) {
+                    g = gcd(g, n);
+                    if (g != 1) break;
+                }
             }
-            g = gcd(g, n);
-            if (g == n) break;
-            if (g != 1) return g;
         }
+        if (g < n) return g;
     }
-    return -1;
 }
 
-vector<int> A;
-int pp(int n, int cnt = 1) {
-    if (n == 1) return 1;
-    if (isPrime(n)) {
-        while (cnt--) A.push_back(n);
-        return n;
-    }
-    int res = 0;
-    int p = pollardRho(n);
-
-    int c = 0;
-    while (n%p == 0) n/=p, c++;
-
-    pp(p, c*cnt), pp(n, cnt);
-
-    return res;
+vector<pii> factorize(int n) {
+    map<int, int> A;
+    auto dfs = [&](auto &&dfs, int n, int cnt) -> void {
+        if (n == 1) return;
+        if (isPrime(n)) {
+            A[n] += cnt;
+            return;
+        }
+        int p = pollardRho(n), c = 0;
+        while (n%p == 0) n/=p, c++;
+        dfs(dfs, p, c*cnt), dfs(dfs, n, cnt);
+    };
+    dfs(dfs, n, 1);
+    vector<pii> ans;
+    for (auto [p, c] : A) ans.push_back({p, c});
+    return ans;
 }
 ```
