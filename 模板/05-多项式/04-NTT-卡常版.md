@@ -1,14 +1,27 @@
 # NTT：卡常版
 
-> **用途：** 针对模数 $998244353$ 的高性能多项式卷积，使用 radix-4 蝶形、预处理旋转因子、小规模朴素乘法和长度削减优化。
+> **用途：** 计算 $A(x)B(x)\bmod 998244353$。系数从常数项开始存，取值在 $[0,mod)$。
 
-| 操作/结构 | 含义 | 复杂度 | 备注 |
-| --- | --- | --- | --- |
-| `ntt(A, n, op)` | 原地正变换或逆变换 | $O(n\log n)$ | $|A|=n=2^k$，$0\le k\le23$；$op=1$ 为正变换，$op=-1$ 为逆变换 |
-| `operator*=` | 将左操作数覆盖为卷积 | $O((n+m)\log(n+m))$ | $n=|A|$、$m=|B|$；非空输入满足 $n+m-1\le2^{23}$，空输入返回空 |
-| `operator*` | 返回卷积 | $O((n+m)\log(n+m))$ | 长度条件同 `operator*=` |
+| 操作 | 含义 | 复杂度 | 备注 |
+|---|---|---|---|
+| `ntt(A, n, op)` | 原地变换，$n=\lvert A\rvert$ | $O(n\log n)$ | $n$ 为 $2$ 的非负整数次幂；$op=1$ 正变换，$op=-1$ 逆变换 |
+| `A *= B`、`A * B` | 长度为 $n,m$ 的两个多项式相乘 | $O((n+m)\log(n+m))$ | 任一输入为空则结果为空 |
 
-模数固定为 $mod=998244353$，输入系数均在 $[0,mod)$ 内。蝶形取模前的中间量小于 $4mod^2<2^{63}$，可用 `i64` 计算。
+正变换的结果按下标的二进制位逆序存放，逆变换直接使用这个顺序。
+
+**已验证规模** $mod=998244353$。变换长度为 $2^k$，$0\le k\le23$；非空卷积要求 $n+m-1\le2^{23}$。蝶形中间量小于 $4mod^2$，用 `i64`。
+
+$\min(n,m)\le64$ 时直接乘。否则，若 $n+m-1=L+d$，$L$ 是二次幂，$0<d<\min(n,m)$ 且 $d^2\le L$，只做长度 $L$ 的循环卷积。单独算出折回前缀的最高 $d$ 项，从前缀减掉，再放回末尾。
+
+**实测耗时**（ms）两个不同的等长多项式相乘。
+
+| $n=m$ | 变换长度 | 耗时 |
+| --- | --- | --- |
+| $10^5$ | $2^{18}$ | $8.3985$ |
+| $131100$ | $2^{18}$ | $8.7495$ |
+| $131400$ | $2^{19}$ | $18.0342$ |
+| $524340$ | $2^{20}$ | $38.4565$ |
+| $10^6$ | $2^{21}$ | $86.0833$ |
 
 ```cpp
 void ntt(vector<int> &A, int n, int op) {
@@ -116,29 +129,30 @@ void operator*=(vector<int> &A, vector<int> B) {
         return;
     }
 
-    int cnt = 1;
-    while (cnt < n+m-1) cnt <<= 1;
-
-    if (n+m-3 <= cnt/2) {
-        int al = A.back(), bl = B.back();
-        A.pop_back(), B.pop_back();
-        vector<int> a = A;
-        A *= B;
-        A.resize(n+m-1), A[n+m-2] = al*bl%mod;
-        for (int i = 0; i < n-1; i++) A[i+m-1] = (A[i+m-1]+a[i]*bl)%mod;
-        for (int i = 0; i < m-1; i++) A[i+n-1] = (A[i+n-1]+B[i]*al)%mod;
-        return;
-    }
+    int cnt = 1<<__lg(n+m-2), d = n+m-1-cnt;
+    vector<int> t;
+    if (d < min(n, m) && d*d <= cnt) {
+        A.reserve(n+m-1), t.resize(d);
+        for (int i = n-d; i < n; i++)
+            for (int j = cnt-i; j < m; j++) {
+                int k = i+j-cnt;
+                t[k] = (t[k]+A[i]*B[j])%mod;
+            }
+    } else cnt <<= 1;
 
     A.resize(cnt), B.resize(cnt);
     bool same = A == B;
     ntt(A, cnt, 1);
-    if (same) B = A;
-    else ntt(B, cnt, 1);
-
-    for (int i = 0; i < cnt; i++) A[i] = A[i]*B[i]%mod;
+    if (!same) ntt(B, cnt, 1);
+    auto &C = same ? A : B;
+    for (int i = 0; i < cnt; i++) A[i] = A[i]*C[i]%mod;
     ntt(A, cnt, -1);
+
     A.resize(n+m-1);
+    for (int i = 0; i < (int)t.size(); i++) {
+        if ((A[i] -= t[i]) < 0) A[i] += mod;
+        A[cnt+i] = t[i];
+    }
 }
 
 vector<int> operator*(vector<int> A, vector<int> B) {A *= B; return A;}
