@@ -30,8 +30,8 @@ void ntt(vector<int> &A, int n, int op) {
     using u64 = unsigned long long;
     using u128 = unsigned __int128;
     const u64 one = ~0ull/mod+1;
-    auto fix = [](u64 x) {return x-(x*mod)/mod;};
-    auto dec = [](u64 x) -> int {return u128(x+(1ull<<32))*mod>>64;};
+    auto fix = [](u64 x) { return x-(x*mod)/mod; };
+    auto dec = [](u64 x) -> int { return u128(x+(1ull<<32))*mod>>64; };
     static vector<u64> rt{one};
     int m = rt.size();
     if (m < n/2) rt.resize(n/2);
@@ -116,7 +116,7 @@ void operator*=(vector<int> &A, vector<int> B) {
 
     A.resize(cnt), B.resize(min(m, cnt));
     bool same = equal(B.begin(), B.end(), A.begin())
-        && none_of(A.begin()+B.size(), A.end(), [](int x) {return x;});
+        && none_of(A.begin()+B.size(), A.end(), [](int x) { return x; });
     if (!same) B.resize(cnt);
     ntt(A, cnt, 1);
     if (!same) ntt(B, cnt, 1);
