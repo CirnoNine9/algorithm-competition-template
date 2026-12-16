@@ -18,20 +18,20 @@ const categoryDirectories = [
   '01-数论',
   '02-计算几何',
   '03-数据结构',
-  '03.1-字符串',
-  '04-图论与网络流',
-  '05-多项式',
-  '06-杂项',
+  '04-字符串',
+  '05-图论与网络流',
+  '06-多项式',
+  '07-杂项',
 ] as const;
 
 const categoryDescriptions: Record<string, string> = {
   '01-数论': '组合数、同余、离散对数、筛法与质因数分解',
   '02-计算几何': '点、直线、多边形、圆、凸包、闵可夫斯基和、半平面交与 Delaunay 三角剖分',
   '03-数据结构': '树状数组、平衡树、树链剖分、动态树与重心分解',
-  '03.1-字符串': 'KMP、后缀自动机',
-  '04-图论与网络流': '强连通分量、边双与点双连通分量、2-SAT、匹配性质、网络流',
-  '05-多项式': '变换、形式幂级数、求值与线性递推',
-  '06-杂项': 'i128 辅助、自适应辛普森、Python 常用标准库接口',
+  '04-字符串': 'KMP、后缀自动机',
+  '05-图论与网络流': '强连通分量、边双与点双连通分量、2-SAT、匹配性质、网络流',
+  '06-多项式': '变换、形式幂级数、求值与线性递推',
+  '07-杂项': 'i128 辅助、自适应辛普森、Python 常用标准库接口',
 };
 
 type PageKind = 'template-index' | 'category' | 'document';
@@ -660,7 +660,7 @@ function buildPolyBundle(allDocuments: TemplateDocument[]): string {
   cipolla = requireReplacement(cipolla, /^mt19937_64 rng\(time\(0\)\);\s*/, '', 'remove duplicate rng');
   cipolla = requireReplacement(cipolla, /^int mod;\s*/m, '', 'remove duplicate mod declaration');
 
-  const densePowerSource = '模板/05-多项式/16-多项式快速幂.md';
+  const densePowerSource = '模板/06-多项式/16-多项式快速幂.md';
   const densePower = requireFence(markdownBySource, densePowerSource, 0);
   const sparseCore = requireFence(markdownBySource, densePowerSource, 1);
   let sparsePower = requireReplacement(
@@ -676,30 +676,30 @@ function buildPolyBundle(allDocuments: TemplateDocument[]): string {
     'replace dense ln/exp with sparse recurrence'
   );
 
-  const expSource = '模板/05-多项式/14-多项式对数与指数.md';
+  const expSource = '模板/06-多项式/14-多项式对数与指数.md';
   const expCommon = requireFence(markdownBySource, expSource, 0);
   const expFast = requireFence(markdownBySource, expSource, 2);
 
   const sources: Array<[string, number?]> = [
-    ['模板/05-多项式/04-NTT-卡常版.md'],
-    ['模板/05-多项式/08-任意因子长度DFT.md'],
-    ['模板/05-多项式/12-多项式加法减法.md', 0],
-    ['模板/05-多项式/12-多项式加法减法.md', 1],
-    ['模板/05-多项式/10-多项式乘法逆.md'],
-    ['模板/05-多项式/11-稀疏多项式除法.md'],
-    ['模板/05-多项式/13-多项式整除与取模.md'],
-    ['模板/05-多项式/13.1-多项式最大公因式.md', 0],
-    ['模板/05-多项式/13.1-多项式最大公因式.md', 1],
-    ['模板/05-多项式/19-分式第k项.md'],
+    ['模板/06-多项式/04-NTT-卡常版.md'],
+    ['模板/06-多项式/08-任意因子长度DFT.md'],
+    ['模板/06-多项式/12-多项式加法减法.md', 0],
+    ['模板/06-多项式/12-多项式加法减法.md', 1],
+    ['模板/06-多项式/10-多项式乘法逆.md'],
+    ['模板/06-多项式/11-稀疏多项式除法.md'],
+    ['模板/06-多项式/13-多项式整除与取模.md'],
+    ['模板/06-多项式/13.1-多项式最大公因式.md', 0],
+    ['模板/06-多项式/13.1-多项式最大公因式.md', 1],
+    ['模板/06-多项式/19-分式第k项.md'],
   ];
   const laterSources: Array<[string, number?]> = [
-    ['模板/05-多项式/15-多项式平方根.md'],
-    ['模板/05-多项式/21-点值平移.md'],
-    ['模板/05-多项式/06-二元NTT.md'],
-    ['模板/05-多项式/07-二元多项式卷积.md'],
-    ['模板/05-多项式/24-Power-Projection-卡常版.md'],
-    ['模板/05-多项式/25-最短递推式.md', 0],
-    ['模板/05-多项式/25-最短递推式.md', 1],
+    ['模板/06-多项式/15-多项式平方根.md'],
+    ['模板/06-多项式/21-点值平移.md'],
+    ['模板/06-多项式/06-二元NTT.md'],
+    ['模板/06-多项式/07-二元多项式卷积.md'],
+    ['模板/06-多项式/24-Power-Projection-卡常版.md'],
+    ['模板/06-多项式/25-最短递推式.md', 0],
+    ['模板/06-多项式/25-最短递推式.md', 1],
   ];
 
   const parts = [
@@ -709,7 +709,7 @@ function buildPolyBundle(allDocuments: TemplateDocument[]): string {
     expCommon,
     expFast,
     cipolla,
-    requireFence(markdownBySource, '模板/05-多项式/15-多项式平方根.md'),
+    requireFence(markdownBySource, '模板/06-多项式/15-多项式平方根.md'),
     densePower,
     sparsePower,
     ...laterSources.slice(1).map(([source, index]) => requireFence(markdownBySource, source, index ?? 0)),
@@ -1003,7 +1003,7 @@ function renderHomepage(categories: CategoryRecord[], codePreview: string, art: 
     `    <button class="search-open" type="button" aria-haspopup="dialog">${icon('search')}<span>搜索算法、小节或接口</span><kbd>Ctrl K</kbd></button>`,
     '    <div class="quick-links">',
     `      <a href="#org">${icon('code')}比赛骨架</a>`,
-    `      <a href="./模板/05-多项式/index.html#poly-bundle-title">${icon('wave')}Poly 一键封装</a>`,
+    `      <a href="./模板/06-多项式/index.html#poly-bundle-title">${icon('wave')}Poly 一键封装</a>`,
     '    </div>',
     '  </div>',
     `  <div class="hero-art">${art}</div>`,
@@ -1053,7 +1053,7 @@ async function main(): Promise<void> {
 
   for (const document of allRenderable) {
     let renderedBody = await renderMarkdownBody(document, sourceOutputMap);
-    if (document.kind === 'category' && document.categoryDirectory === '05-多项式') {
+    if (document.kind === 'category' && document.categoryDirectory === '06-多项式') {
       renderedBody = `${renderPolyBundlePanel(polyBundle)}\n${renderedBody}`;
     }
     const activeSections = extractRenderedSections(document, renderedBody);
