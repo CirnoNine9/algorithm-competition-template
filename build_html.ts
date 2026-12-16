@@ -18,6 +18,7 @@ const categoryDirectories = [
   '01-数论',
   '02-计算几何',
   '03-数据结构',
+  '03.1-字符串',
   '04-图论与网络流',
   '05-多项式',
   '06-杂项',
@@ -26,7 +27,8 @@ const categoryDirectories = [
 const categoryDescriptions: Record<string, string> = {
   '01-数论': '组合数、同余、离散对数、筛法与质因数分解',
   '02-计算几何': '点、直线、多边形、圆、凸包、闵可夫斯基和、半平面交与 Delaunay 三角剖分',
-  '03-数据结构': '树状数组、平衡树、树链剖分、动态树、重心分解与字符串自动机',
+  '03-数据结构': '树状数组、平衡树、树链剖分、动态树与重心分解',
+  '03.1-字符串': 'KMP、后缀自动机',
   '04-图论与网络流': '强连通分量、边双与点双连通分量、2-SAT、匹配性质、网络流',
   '05-多项式': '变换、形式幂级数、求值与线性递推',
   '06-杂项': 'i128 辅助、自适应辛普森、Python 常用标准库接口',
@@ -576,7 +578,7 @@ async function loadDocuments(): Promise<{
   for (const directory of categoryDirectories) {
     const absoluteDirectory = path.join(templateRoot, directory);
     const indexMarkdown = await fs.readFile(path.join(absoluteDirectory, 'README.md'), 'utf8');
-    const title = extractTitle(indexMarkdown, directory.replace(/^\d+-/, ''));
+    const title = extractTitle(indexMarkdown, directory.replace(/^\d+(?:\.\d+)*-/, ''));
     const index: TemplateDocument = {
       sourceRelative: `模板/${directory}/README.md`,
       outputRelative: `模板/${directory}/index.html`,
@@ -763,6 +765,7 @@ const symbols = {
   tree: '<path d="M12 8v4m-7 4v-4h14v4"/><rect x="9" y="2" width="6" height="6" rx="1.4"/><rect x="2" y="16" width="6" height="6" rx="1.4"/><rect x="16" y="16" width="6" height="6" rx="1.4"/>',
   graph: '<path d="m6 7 4 10M7 5l10 3M7 18l10-8M7 17l11 2"/><circle cx="5" cy="5" r="2.3"/><circle cx="19" cy="8.5" r="2.3"/><circle cx="5" cy="18" r="2.3"/><circle cx="20" cy="19" r="2.3"/>',
   wave: '<path d="M2 12c4-22 14 22 20 0M2 16c5 0 5-8 10-8s5 8 10 8"/>',
+  text: '<path d="M3 8V5h18v3M12 5v14M8 19h8"/>',
   code: '<path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 3l-4 18"/>',
 };
 
@@ -968,11 +971,14 @@ function renderSiteShell(input: {
 }
 
 function renderHomepage(categories: CategoryRecord[], codePreview: string, art: string): string {
-  const shortcuts = [[1,4,10], [1,4,7], [2,6,9], [4,5,8], [3,4,5], [1,2,5]];
-  const icons = ['hash', 'triangle', 'tree', 'graph', 'wave', 'code'] as const;
+  const shortcuts = [[1,4,10], [1,4,7], [2,6,8], [1,2], [4,5,8], [3,4,5], [1,2,5]];
+  const icons = ['hash', 'triangle', 'tree', 'text', 'graph', 'wave', 'code'] as const;
   const abbreviations: Record<string, string> = {
     '组合数与 O(1) 逆元': '组合数',
+    'EXGCD 与 EXCRT': 'EXCRT',
+    'Delaunay 三角剖分': 'Delaunay',
     'Pollard–Rho 质因数分解': 'Pollard–Rho',
+    'MTT 任意模卷积': 'MTT',
     'i128 输入输出与常用函数重载': 'i128',
     'Python math 库常用函数': 'Python math',
   };
@@ -1028,7 +1034,7 @@ async function main(): Promise<void> {
   }
 
   const { templateIndex, categories, documents } = await loadDocuments();
-  if (documents.length !== 72) throw new Error(`Expected 72 template documents, found ${documents.length}.`);
+  if (documents.length !== 73) throw new Error(`Expected 73 template documents, found ${documents.length}.`);
   const allRenderable = [templateIndex, ...categories.map((category) => category.index), ...documents];
   const sourceOutputMap = new Map(allRenderable.map((document) => [document.sourceRelative, document.outputRelative]));
   const polyBundle = buildPolyBundle(allRenderable);
@@ -1108,8 +1114,8 @@ async function main(): Promise<void> {
 
   const htmlFiles = (await fs.readdir(outputRoot, { recursive: true }))
     .filter((name) => typeof name === 'string' && name.toLowerCase().endsWith('.html'));
-  if (htmlFiles.length !== 80) {
-    throw new Error(`Expected 80 HTML pages, generated ${htmlFiles.length}.`);
+  if (htmlFiles.length !== 82) {
+    throw new Error(`Expected 82 HTML pages, generated ${htmlFiles.length}.`);
   }
 
   process.stdout.write(JSON.stringify({

@@ -51,7 +51,7 @@ function naturalCompare(left: string, right: string): number {
 async function discoverCategories(): Promise<string[]> {
   const entries = await fs.readdir(templateRoot, { withFileTypes: true });
   const categories = entries
-    .filter((entry) => entry.isDirectory() && /^\d+-/.test(entry.name))
+    .filter((entry) => entry.isDirectory() && /^\d+(?:\.\d+)*-/.test(entry.name))
     .map((entry) => entry.name)
     .sort(naturalCompare);
   if (categories.length === 0)
@@ -108,7 +108,7 @@ function extractHeading(markdown: string, fallback: string): string {
 }
 
 function numericPrefix(value: string): string {
-  return value.match(/^(\d+)/)?.[1] ?? value.replace(/[^a-zA-Z0-9]+/g, '-');
+  return value.match(/^(\d+(?:\.\d+)*)/)?.[1] ?? value.replace(/[^a-zA-Z0-9]+/g, '-');
 }
 function categoryAnchor(category: string): string {
   return 'toc-category-' + numericPrefix(category);
@@ -267,7 +267,7 @@ async function collectPrintCategories(): Promise<PrintCategory[]> {
       );
       return {
         directory: category,
-        title: extractHeading(indexMarkdown, category.replace(/^\d+-/, '')),
+        title: extractHeading(indexMarkdown, category.replace(/^\d+(?:\.\d+)*-/, '')),
         anchorId: categoryAnchor(category),
         indexMarkdown,
         leaves,
