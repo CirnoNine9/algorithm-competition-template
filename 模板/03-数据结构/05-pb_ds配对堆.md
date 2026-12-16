@@ -1,41 +1,41 @@
 # `pb_ds` 配对堆
 
-> **用途：** GNU 扩展的可合并优先队列；除堆顶、插入和删除外，还能通过 `push` 返回的点迭代器修改或删除任意元素。配对堆实现简单，实践常数通常较好，但并非无条件快于所有堆；只需普通 `push/pop` 时，连续内存的 `std::priority_queue` 往往更合适。
->
-> **复杂度：** `push`、`top`、`join` 为 $O(1)$，`pop`、`modify`、`erase` 均摊 $O(\log n)$，`split` 为 $O(n)$，空间 $O(n)$。
->
-> **编译环境：** 依赖 GCC 的 `__gnu_pbds`，头文件要放在 `#define int long long` 之前。
+> **用途：** 需要改掉堆中已有的元素、删指定元素或合并两个堆时用。只需要压入和弹出堆顶，先用 `std::priority_queue`。
 
-| 操作 | 作用 | 复杂度 | 备注 |
-|---|---|---:|---|
-| `push(x)` | 插入元素 `x` | $O(1)$ | 返回指向该元素的点迭代器 `point_iterator`；允许重复元素 |
-| `top()` | 查询堆顶 | $O(1)$ | `less<T>` 为大根堆，`greater<T>` 为小根堆 |
-| `pop()` | 删除堆顶 | 均摊 $O(\log n)$ | 调用前堆必须非空 |
-| `modify(it,x)` | 将点迭代器 `it` 对应的元素改为 `x` | 均摊 $O(\log n)$ | 新值可以变大或变小，迭代器仍指向该元素 |
-| `erase(it)` | 删除点迭代器 `it` 对应的元素 | 均摊 $O(\log n)$ | 删除后该迭代器失效 |
-| `join(x)` | 将堆 `x` 合并到当前堆 | $O(1)$ | 完成后 `x` 为空，两堆类型必须相同 |
-| `split(pred,x)` | 将满足 `pred` 的元素移入堆 `x` | $O(n)$ | 调用前会先清空 `x` |
-| `begin()`、`end()` | 遍历所有元素 | $O(n)$ | 遍历顺序不保证有序，也不是依次弹出的顺序 |
-| `clear()` | 删除全部元素 | $O(n)$ | 所有指向原元素的点迭代器失效 |
-| `empty()`、`size()` | 查询是否为空、元素个数 | $O(1)$ |  |
-
-点迭代器 `point_iterator` 只在对应元素被 `pop`、`erase` 或 `clear` 删除时失效；其他元素的插入、修改、删除和堆合并不会使它失效。为避免与 `std::priority_queue` 冲突，不要直接 `using namespace __gnu_pbds`。
+GNU C++17。把整段模板放在 `using namespace std;` 之后、`#define int long long` 之前。`Heap<int>` 是大根堆，`Heap<int, greater<int>>` 是小根堆。
 
 ```cpp
 #include <ext/pb_ds/priority_queue.hpp>
-// 放在 #define int long long 上面
 
 template<class T, class Cmp = less<T>>
-using Heap = __gnu_pbds::priority_queue<T, Cmp,
-                                        __gnu_pbds::pairing_heap_tag>;
-
-Heap<int> q, r;                    // 大根堆
-Heap<int, greater<int>> minq;      // 小根堆
-
-auto it = q.push(3);               // 保存点迭代器
-q.push(8);
-q.modify(it, 10);                  // 现在堆顶为 10
-r.push(7);
-q.join(r);                         // r 变为空堆
-q.erase(it);                       // 删除原来的 3（现为 10）
+using Heap = __gnu_pbds::priority_queue<T, Cmp, __gnu_pbds::pairing_heap_tag>;
 ```
+
+## 插入、改值与删除
+
+| 操作 | 含义 | 复杂度 | 备注 |
+|---|---|---|---|
+| `q.push(x)` | 往堆 `q` 插入元素 `x` | $O(1)$ | 返回该元素的句柄 `point_iterator`；两个相等的值有各自的句柄 |
+| `q.top()` | 读取堆 `q` 的堆顶元素 | $O(1)$ | `q` 必须非空，不删除元素 |
+| `q.pop()` | 删除堆 `q` 的堆顶元素 | 均摊 $O(\log n)$ | `q` 必须非空；被删元素的句柄失效 |
+| `q.modify(it,x)` | 把 `q` 中句柄 `it` 对应的元素改为 `x` | 均摊 $O(\log n)$ | 可以调大或调小，改完仍用原句柄 |
+| `q.erase(it)` | 删除 `q` 中句柄 `it` 对应的元素 | 均摊 $O(\log n)$ | 被删元素的句柄失效，其他元素的句柄不受影响 |
+
+例如用小根堆更新某个任务的优先级。另一个也等于 $8$ 的元素不会被改掉，也不会被删掉。
+
+```cpp
+Heap<int, greater<int>> q;
+auto it = q.push(8);
+q.push(8);
+q.modify(it, 3);          // 堆顶是 3；it 还是原来的句柄
+q.erase(it);             // 删 3，堆顶重新变成 8
+```
+
+## 合并与拆分
+
+| 操作 | 含义 | 复杂度 | 备注 |
+|---|---|---|---|
+| `q.join(b)` | 把堆 `b` 合并到堆 `q` | $O(1)$ | 结束后 `b` 为空，原来指向 `b` 元素的句柄要在 `q` 上用 |
+| `q.split(pred,b)` | 把 `q` 中满足 `pred(x)` 的元素 `x` 移入 `b` | $O(n+m)$ | 先清空 `b`；操作后句柄在元素所在的堆上用 |
+
+两堆的类型和比较规则要一致。`size`、`empty` 都是 $O(1)$，`clear` 是 $O(n)$，清空会让原有句柄全部失效。遍历 `begin/end` 不按堆顶弹出顺序，完整遍历 $O(n)$。空间 $O(n)$。
