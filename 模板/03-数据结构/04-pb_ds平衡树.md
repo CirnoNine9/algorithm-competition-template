@@ -1,6 +1,6 @@
 # `pb_ds` 平衡树
 
-> **用途：** 像 `set` 一样维护有序集合，还能查排名和第 `k` 小。要保留重复值，用 `pair<值,编号>` 当键。
+> **用途：** 像 `set` 一样维护有序集合，还能查排名和第 $k$ 小。要保留重复值，用 `pair<值, 编号>` 当键。
 
 GNU C++17。把整段模板放在 `using namespace std;` 之后、`#define int long long` 之前；声明变量时再写 `Tree<int> tr;`。
 
@@ -17,12 +17,12 @@ using Tree = __gnu_pbds::tree<T, __gnu_pbds::null_type, Cmp,
 
 表中按默认的 `less<T>`（从小到大）说明。换比较器后，排名和边界查找都按比较器顺序。
 
-| 操作 | 含义 | 复杂度 | 备注 |
+| 操作/结构 | 含义 | 复杂度 | 备注 |
 |---|---|---|---|
 | `tr.insert(x)` | 往树 `tr` 插入键 `x` | $O(\log n)$ | 已存在时不重复插入，可用返回值的 `.second` 判断是否插入成功 |
-| `tr.erase(x)` / `tr.erase(it)` | 从 `tr` 按键 `x` 或迭代器 `it` 删一个元素 | $O(\log n)$ | 按键删返回是否成功；按迭代器删前确保 `it != tr.end()`，返回后继迭代器 |
+| `tr.erase(x)`、`tr.erase(it)` | 从 `tr` 按键 `x` 或迭代器 `it` 删一个元素 | $O(\log n)$ | 按键删返回是否成功；按迭代器删前确保 `it != tr.end()`，返回后继迭代器 |
 | `tr.order_of_key(x)` | 数 `tr` 中严格小于 `x` 的键 | $O(\log n)$ | 即从 $0$ 开始的排名；`x` 不在树里也能查 |
-| `tr.find_by_order(k)` | 找 `tr` 中下标为 `k` 的键 | $O(\log n)$ | 从 $0$ 开始；越界返回 `tr.end()`。题目问第 `k` 小就传 `k-1` |
+| `tr.find_by_order(k)` | 找 `tr` 中下标为 `k` 的键 | $O(\log n)$ | 从 $0$ 开始；越界返回 `tr.end()`。题目问第 $k$ 小就传 `k-1` |
 | `tr.lower_bound(x)` | 找 `tr` 中第一个 $\ge x$ 的键 | $O(\log n)$ | 找不到返回 `tr.end()`；找严格前驱时，确认结果不是 `tr.begin()` 再往前一步 |
 | `tr.upper_bound(x)` | 找 `tr` 中第一个 $> x$ 的键 | $O(\log n)$ | 即严格后继；找不到时返回 `tr.end()` |
 
@@ -67,8 +67,8 @@ tr.erase({5, 2});                      // 只删编号为 2 的 5
 
 `find`、`begin/end`、`rbegin/rend`、`size`、`empty`、`clear` 和 `swap` 用法与 `set` 相同。空间 $O(n)$。
 
-| 操作 | 含义 | 复杂度 | 备注 |
+| 操作/结构 | 含义 | 复杂度 | 备注 |
 |---|---|---|---|
 | `tr.join(b)` | 把树 `b` 的键并入 `tr` | $O(\log(n+m))$ | 两棵树的键值区间必须严格分开，可任一棵在前；结束后 `b` 为空 |
-| `tr.split(x,b)` | 把 `tr` 中 $> x$ 的键移到 `b` | 最坏 $O(n+m)$ | 先清空 `b`，`tr` 保留 $\le x$ 的键 |
+| `tr.split(x, b)` | 把 `tr` 中 $> x$ 的键移到 `b` | 最坏 $O(n+m)$ | 先清空 `b`，`tr` 保留 $\le x$ 的键 |
 | `tr.erase_if(pred)` | 删除 `tr` 中所有满足 `pred(x)` 的键 `x` | $O(n\log n)$ | 返回删除个数 |

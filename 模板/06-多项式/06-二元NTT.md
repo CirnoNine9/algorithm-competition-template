@@ -4,7 +4,7 @@
 >
 > **复杂度：** 时间 $O(nm(\log n+\log m))$，额外空间 $O(n)$；矩阵本身占用 $O(nm)$。
 >
-> **使用条件：** 行列数 `n`、`m` 都必须满足所用 NTT 的长度条件，矩阵必须是完整的 `n×m` 矩形。
+> **使用条件：** 行列数 $n$、$m$ 都必须满足所用 NTT 的长度条件，矩阵必须是完整的 $n\times m$ 矩形。
 
 ```cpp
 void ntt2D(vector<vector<int>> &A, int n, int m, int op) {
