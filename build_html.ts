@@ -682,7 +682,6 @@ function buildPolyBundle(allDocuments: TemplateDocument[]): string {
 
   const sources: Array<[string, number?]> = [
     ['模板/06-多项式/04-NTT-卡常版.md'],
-    ['模板/06-多项式/08-任意因子长度DFT.md'],
     ['模板/06-多项式/12-多项式加法减法.md', 0],
     ['模板/06-多项式/12-多项式加法减法.md', 1],
     ['模板/06-多项式/10-多项式乘法逆.md'],
@@ -729,7 +728,6 @@ function buildPolyBundle(allDocuments: TemplateDocument[]): string {
   const requiredSymbols = [
     'namespace Poly',
     'void ntt(',
-    'void dft(',
     'vector<int> inv(',
     'vector<int> exp(',
     'vector<int> qpow2(',
