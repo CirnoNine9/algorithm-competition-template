@@ -61,5 +61,5 @@ void operator*=(vector<int> &A, vector<int> B) {
     }
 }
 
-vector<int> operator*(vector<int> A, vector<int> B) {A *= B; return A;}
+vector<int> operator*(vector<int> A, vector<int> B) { A *= move(B); return A; }
 ```
