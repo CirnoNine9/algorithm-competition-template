@@ -681,10 +681,13 @@ function buildPolyBundle(allDocuments: TemplateDocument[]): string {
   const sources: Array<[string, number?]> = [
     ['模板/05-多项式/04-NTT-卡常版.md'],
     ['模板/05-多项式/08-任意因子长度DFT.md'],
-    ['模板/05-多项式/12-多项式加法减法.md'],
+    ['模板/05-多项式/12-多项式加法减法.md', 0],
+    ['模板/05-多项式/12-多项式加法减法.md', 1],
     ['模板/05-多项式/10-多项式乘法逆.md'],
     ['模板/05-多项式/11-稀疏多项式除法.md'],
     ['模板/05-多项式/13-多项式整除与取模.md'],
+    ['模板/05-多项式/13.1-多项式最大公因式.md', 0],
+    ['模板/05-多项式/13.1-多项式最大公因式.md', 1],
     ['模板/05-多项式/19-分式第k项.md'],
   ];
   const laterSources: Array<[string, number?]> = [
@@ -728,6 +731,9 @@ function buildPolyBundle(allDocuments: TemplateDocument[]): string {
     'vector<int> inv(',
     'vector<int> exp(',
     'vector<int> qpow2(',
+    'void trim(',
+    'array<vector<int>, 4> halfGcd(',
+    'vector<int> gcd(',
     'int divAt(',
     'vector<int> powerProjection(',
     'vector<int> berlekampMassey(',
@@ -1022,7 +1028,7 @@ async function main(): Promise<void> {
   }
 
   const { templateIndex, categories, documents } = await loadDocuments();
-  if (documents.length !== 71) throw new Error(`Expected 71 template documents, found ${documents.length}.`);
+  if (documents.length !== 72) throw new Error(`Expected 72 template documents, found ${documents.length}.`);
   const allRenderable = [templateIndex, ...categories.map((category) => category.index), ...documents];
   const sourceOutputMap = new Map(allRenderable.map((document) => [document.sourceRelative, document.outputRelative]));
   const polyBundle = buildPolyBundle(allRenderable);
@@ -1102,8 +1108,8 @@ async function main(): Promise<void> {
 
   const htmlFiles = (await fs.readdir(outputRoot, { recursive: true }))
     .filter((name) => typeof name === 'string' && name.toLowerCase().endsWith('.html'));
-  if (htmlFiles.length !== 79) {
-    throw new Error(`Expected 79 HTML pages, generated ${htmlFiles.length}.`);
+  if (htmlFiles.length !== 80) {
+    throw new Error(`Expected 80 HTML pages, generated ${htmlFiles.length}.`);
   }
 
   process.stdout.write(JSON.stringify({
