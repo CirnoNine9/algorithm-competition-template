@@ -6,16 +6,24 @@
 >
 > **使用条件：** 必须满足 $n\mid (mod-1)$；`G`、`Gi` 和基础 NTT 与当前模数匹配。
 
+**常数参考（ms）：** 使用基础版 NTT 对两个等长多项式做循环卷积。
+
+| $n$ | 耗时 |
+|:---|:---|
+| $487424$ | $114.262900$ |
+| $974848$ | $223.331000$ |
+| $1114112$ | $201.096800$ |
+
 ```cpp
-void dftNaive(vector<int> &A, int op) {
+void dftNaive(vector<int> &A, int op, int wn = 0) {
     int n = A.size();
     if (n <= 1) return;
 
-    int wn = qpow(op == 1 ? G : Gi, (mod-1)/n);
+    if (!wn) wn = qpow(op == 1 ? G : Gi, (mod-1)/n);
     vector<int> B(n);
 
-    for (int i = 0; i < n; i++) {
-        int wi = qpow(wn, i), pw = 1;
+    for (int i = 0, wi = 1; i < n; i++, wi = wi*wn%mod) {
+        int pw = 1;
         for (int j = 0; j < n; j++) {
             B[i] = (B[i]+A[j]*pw)%mod;
             pw = pw*wi%mod;
@@ -33,47 +41,38 @@ void dft(vector<int> &A, int op = 1) {
     int n = A.size();
     if (!n) return;
     assert((mod-1)%n == 0), assert(op == 1 || op == -1);
+    if (n == 1) return;
 
-    auto dfs = [&](auto &&self, vector<int> &A, int op) -> void {
+    auto dfs = [&](auto &&dfs, vector<int> &A) -> void {
         int n = A.size();
-        if (n <= 1) return;
-        if ((n&-n) == n) {
-            ntt(A, n, op);
-            return;
-        }
-        if (n <= 64) {
-            dftNaive(A, op);
-            return;
-        }
+        if ((n&-n) == n) return ntt(A, n, op);
+        if (n <= 64) return dftNaive(A, op);
 
-        int r = n%17 == 0 ? 17 : 7;
-
-        int m = n/r;
-        vector<int> B(n), t(max(r, m));
+        int r = n%17 == 0 ? 17 : 7, m = n/r;
+        int wn = qpow(op == 1 ? G : Gi, (mod-1)/n), wr = qpow(wn, m);
+        vector<int> B(n), t(r);
 
         for (int x = 0; x < m; x++) {
-            t.resize(r);
             for (int y = 0; y < r; y++) t[y] = A[x+m*y];
-            self(self, t, op);
+            dftNaive(t, op, wr);
             for (int s = 0; s < r; s++) B[s*m+x] = t[s];
         }
 
-        int wn = qpow(op == 1 ? G : Gi, (mod-1)/n);
-        for (int s = 0; s < r; s++) {
-            int step = qpow(wn, s), pw = 1;
-            t.resize(m);
+        t.resize(m);
+        for (int s = 0, step = 1; s < r; s++, step = step*wn%mod) {
+            int pw = 1;
 
             for (int x = 0; x < m; x++) {
                 t[x] = B[s*m+x]*pw%mod;
                 pw = pw*step%mod;
             }
 
-            self(self, t, op);
+            dfs(dfs, t);
 
             for (int x = 0; x < m; x++) A[s+r*x] = t[x];
         }
     };
 
-    dfs(dfs, A, op);
+    dfs(dfs, A);
 }
 ```

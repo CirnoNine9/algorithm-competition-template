@@ -6,12 +6,13 @@
 >
 > **使用条件：** $n$ 应为二的幂，`A.size()` 至少为 $n$；$op=1$ 为正变换，$op=-1$ 为逆变换。规模或系数较大时要评估浮点误差。
 
+根表只存半圈，切换变换方向时取共轭。
+
 当 $n\le10^5$ 时，可以按系数范围考虑是否把 `double` 换为 `long double`。
 
 ```cpp
 const double PI = acosl(-1);
 using cd = complex<double>;
-const cd I_(0, 1);
 void fft(vector<cd> &A, int n, int op) {
     static vector<int> r;
     static vector<cd> wn;
@@ -19,11 +20,11 @@ void fft(vector<cd> &A, int n, int op) {
     if ((int)r.size() != n) {
         r.resize(n);
         for (int i = 0; i < n; i++) r[i] = (r[i/2]/2) | ((i%2)?n/2:0);
-        wn.resize(n+1);
-        for (int i = 0; i <= n; i++) wn[i] = exp(I_ * (2 * PI * i / n * op));
+        wn.resize(n/2);
+        for (int i = 0; i < n/2; i++) wn[i] = polar(cd::value_type(1), 2*PI*i/n*op);
         pre = op;
-    }else if (pre != op) {
-        reverse(wn.begin(), wn.end());
+    } else if (pre != op) {
+        for (auto &w : wn) w = conj(w);
         pre = op;
     }
     for (int i = 0; i < n; i++) if (i < r[i]) swap(A[i], A[r[i]]);
