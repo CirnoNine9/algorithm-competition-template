@@ -371,25 +371,17 @@ async function buildPrintableMarkdown(
       '</div>',
     ].join('\n');
   const splitIndex = Math.ceil(categoryDocuments.length / 2);
-  const coverTopics = categoryDocuments.map(
-    (category) =>
-      '    <div><span>' +
-      escapeHtmlText(numericPrefix(category.directory).padStart(2, '0')) +
-      '</span>' +
-      escapeHtmlText(category.title) +
-      '</div>'
-  );
+  const art = await readUtf8(path.join(workspaceRoot, 'contest-art.svg'));
   const tick = String.fromCharCode(96);
   const fence = tick.repeat(3);
   const parts: string[] = [
     [
       '<section class="print-cover">',
-      '  <p class="print-cover-kicker">ACM / ICPC ALGORITHM NOTEBOOK</p>',
-      '  <p class="print-cover-title">算法竞赛模板</p>',
-      '  <p class="print-cover-author"><span>BY</span><a href="https://codeforces.com/profile/CirnoNine">CirnoNine</a></p>',
-      '  <div class="print-cover-topics">',
-      ...coverTopics,
-      '  </div>',
+      '  <div class="print-cover-header"><strong>ICPC / CCPC</strong><span>TEAM REFERENCE DOCUMENT</span></div>',
+      '  <div class="print-cover-title">算法竞赛模板</div>',
+      '  <div class="print-cover-subtitle">Algorithm Competition Notebook</div>',
+      `  <div class="print-cover-graph">${art.trim().replace(/>\s+</g, '><')}</div>`,
+      '  <div class="print-cover-author"><span>BY</span><a href="https://codeforces.com/profile/CirnoNine">CirnoNine</a></div>',
       '</section>',
       '',
       '<section class="print-manual-toc">',
