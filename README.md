@@ -1,64 +1,58 @@
-# 算法竞赛模板
+<p align="center">
+  <img src="contest-art.svg" width="360" alt="">
+</p>
 
-一套面向 ICPC、CCPC 与日常训练的中文算法竞赛模板。每个主题独立成文，集中记录用途、复杂度、使用条件和代码，既方便在线检索，也适合整理成 A4 打印版随身查阅。
+<h1 align="center">算法竞赛模板</h1>
 
-[下载最新打印版 PDF](https://github.com/CirnoNine9/algorithm-competition-template/releases/latest) · [浏览完整目录](模板/README.md) · [查看通用 C++ 骨架](org.cpp)
+<p align="center">
+  <strong><a href="https://cirnonine9.github.io/algorithm-competition-template/">在线查阅</a></strong>　·　
+  <a href="https://github.com/CirnoNine9/algorithm-competition-template/releases/latest">A4 打印版</a>　·　
+  <a href="模板/README.md">完整目录</a>　·　
+  <a href="org.cpp">C++ 骨架</a>
+</p>
 
-## 模板内容
+哼哼，咱可是幻想乡最强的算法选手！⑨
 
-目前收录 73 份模板：
+「那你倒是把刚才那道题过了呀。」
 
-| 分类 | 数量 | 主要内容 |
-| --- | ---: | --- |
-| [数论](模板/01-数论/README.md) | 13 | 组合数、同余、离散对数、筛法、质数计数、因数分解、类欧几里得 |
-| [计算几何](模板/02-计算几何/README.md) | 7 | 点与凸包、直线、多边形、圆、半平面交、Delaunay 三角剖分 |
-| [数据结构](模板/03-数据结构/README.md) | 8 | 树状数组、线段树、Treap、`pb_ds` 平衡树与配对堆、树链剖分、Link–Cut Tree、点分治 |
-| [字符串](模板/04-字符串/README.md) | 2 | KMP、后缀自动机 |
-| [图论与网络流](模板/05-图论与网络流/README.md) | 11 | 强连通分量、边双、点双、2-SAT、匹配与二分图性质、二分图最大权匹配、Dinic、HLPP、上下界流与费用流 |
-| [多项式](模板/06-多项式/README.md) | 27 | FFT、NTT、FWT、形式幂级数、多点求值、线性递推等 |
-| [杂项](模板/07-杂项/README.md) | 5 | `i128` 辅助、自适应辛普森、Python 常用标准库接口 |
+……等咱翻一下板子。
 
-## 使用方式
+这里收着咱打 ICPC / CCPC 用的板子。比赛时要照着敲，能少写一行就少写一行！容易忘的条件、要改的常量，咱都记在旁边了。有些板子还测了耗时，方便估一估能不能卡过去。
 
-- **在线查阅：** 从[分类总目录](模板/README.md)进入对应主题；文件名前的编号也是推荐阅读和打印顺序。
-- **离线使用：** 在 [GitHub Releases](https://github.com/CirnoNine9/algorithm-competition-template/releases/latest) 下载完整 A4 打印版 PDF。
-- **离线网页：** 运行 `npx --yes tsx build_html.ts`，再用浏览器打开 `output/html/index.html`；网页支持搜索、明暗配色和代码一键复制。
-- **赛前整理：** 复制所需代码前，先阅读模板开头的依赖、值域、复杂度和使用条件，再按题目修改常量、类型与接口。
-- **C++ 约定：** 部分代码沿用 [org.cpp](org.cpp) 中的 `int`、`pii` 等定义，也可能依赖其他模板提供的函数或类型；具体要求以各页说明为准。
+## 板子速查
 
-模板以短小、便于手抄为目标，不是开箱即用的算法库。使用前请结合题目约束自行验证，尤其注意整数溢出、模数条件、下标范围与编译器扩展。
+记得名字就直接点算法。只记得「好像是个图论」的话，点左边的分类慢慢找吧。
 
-## 仓库结构
+| 分类 | 篇数 | 常用模板 |
+| :--- | ---: | :--- |
+| [数论](模板/01-数论/README.md) | 13 | [组合数与逆元](模板/01-数论/01-组合数与O1逆元.md) · [EXCRT](模板/01-数论/04-EXGCD与EXCRT.md) · [杜教筛](模板/01-数论/08-杜教筛.md) · [Min_25筛](模板/01-数论/11-Min25筛.md) |
+| [计算几何](模板/02-计算几何/README.md) | 7 | [点与凸包](模板/02-计算几何/01-点与凸包.md) · [圆](模板/02-计算几何/05-圆.md) · [半平面交](模板/02-计算几何/06-半平面交.md) · [Delaunay 三角剖分](模板/02-计算几何/07-Delaunay三角剖分.md) |
+| [数据结构](模板/03-数据结构/README.md) | 8 | [线段树](模板/03-数据结构/02-线段树.md) · [Treap](模板/03-数据结构/03-Treap.md) · [树链剖分](模板/03-数据结构/06-树链剖分.md) · [LCT](模板/03-数据结构/07-Link-Cut-Tree.md) · [点分治](模板/03-数据结构/08-点分治.md) |
+| [字符串](模板/04-字符串/README.md) | 2 | [KMP](模板/04-字符串/01-KMP.md) · [后缀自动机](模板/04-字符串/02-后缀自动机.md) |
+| [图论与网络流](模板/05-图论与网络流/README.md) | 11 | [强连通分量](模板/05-图论与网络流/01-强连通分量.md) · [2-SAT](模板/05-图论与网络流/04-2-SAT.md) · [Dinic](模板/05-图论与网络流/05-Dinic最大流.md) · [上下界流](模板/05-图论与网络流/07-有上下界流.md) · [最小费用流](模板/05-图论与网络流/08-最小费用流.md) |
+| [多项式](模板/06-多项式/README.md) | 27 | [FFT](模板/06-多项式/02-FFT.md) · [NTT](模板/06-多项式/04-NTT-卡常版.md) · [FWT](模板/06-多项式/09-FWT.md) · [多点求值](模板/06-多项式/20-多点求值.md) · [线性递推](模板/06-多项式/26-常系数齐次线性递推.md) |
+| [杂项](模板/07-杂项/README.md) | 5 | [i128](模板/07-杂项/01-i128重载.md) · [自适应辛普森](模板/07-杂项/02-自适应辛普森.md) · [Fraction](模板/07-杂项/04-Fraction库.md) · [math](模板/07-杂项/05-math库常用函数.md) |
 
-```text
-.
-├── 模板/                 # 按分类拆分的模板正文与目录
-│   ├── 01-数论/
-│   ├── 02-计算几何/
-│   ├── 03-数据结构/
-│   ├── 04-字符串/
-│   ├── 05-图论与网络流/
-│   ├── 06-多项式/
-│   └── 07-杂项/
-├── org.cpp               # 通用 C++ 竞赛骨架
-├── build_print_pdf.ts    # 打印版汇总脚本
-├── build_html.ts         # 离线 HTML 站点生成脚本
-├── 打印版.css             # A4 打印样式
-├── 网页.css               # 离线站点样式
-└── 网页.js                # 搜索、主题和复制交互
+## 咱平时这么用
+
+- **找板子**　在网页版按 <kbd>/</kbd> 搜索，↑ ↓ 选一下，回车就到啦。
+- **抄代码**　咱的 [org.cpp](org.cpp) 里，`int` 是 `long long`，`pii` 是 `array<int, 2>`。要是你习惯写 `p.first`，到咱这儿得写 `p[0]` 哦。
+- **多项式全家桶**　抄个多项式还得一路往前翻？咱也嫌麻烦！网页版的多项式分类页可以一键复制 `Poly`，常用的板子已经按依赖顺序排好啦。
+
+## 没网怎么办？
+
+赛前去 [Releases](https://github.com/CirnoNine9/algorithm-competition-template/releases/latest) 下载 A4 打印版。咱攒一阵子才发一版，刚改过的板子记得看网页。
+
+想把网页也揣走的话，装好 Node.js，在仓库根目录跑一下这条命令就行。
+
+```sh
+npx --yes tsx build_html.ts
 ```
 
-## 文档与打印版
+把整个 `output/html/` 文件夹拷走，双击里面的 `index.html`，没网也能查。
 
-模板正文采用“一种算法一份 Markdown”的结构。分类 README 负责汇总主题与复杂度，`build_print_pdf.ts` 再按编号合并正文，并配合 `打印版.css` 生成带目录和页码的打印版 PDF。`build_html.ts` 使用同一批 Markdown 生成可离线浏览的多页站点，代码块可以直接复制；多项式分类页还可以把常用实现按依赖顺序封装到 `Poly` 命名空间后复制。
+祝你一发 AC！咱去看看刚才那题……谁把多测读成单测啦？！
 
-维护内容时，应优先修改 `模板/` 下对应的独立文档；生成的 PDF 通过 GitHub Releases 发布，HTML 写入 `output/html/`，两者均不纳入仓库源码。
+---
 
-## 作者
-
-CirnoNine
-
-- [Codeforces](https://codeforces.com/profile/CirnoNine)
-- [AtCoder](https://atcoder.jp/users/CirnoNine)
-- [洛谷](https://www.luogu.com.cn/user/1434254)
-- [牛客竞赛](https://ac.nowcoder.com/acm/contest/profile/115253116)
+**CirnoNine**　·　[Codeforces](https://codeforces.com/profile/CirnoNine) · [AtCoder](https://atcoder.jp/users/CirnoNine) · [洛谷](https://www.luogu.com.cn/user/1434254) · [牛客竞赛](https://ac.nowcoder.com/acm/contest/profile/115253116)
