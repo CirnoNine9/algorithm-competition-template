@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { bundledLanguages, codeToTokens, type BundledLanguage, type ThemedToken } from '../../../../../projects/markdown2pdf/node_modules/shiki';
@@ -911,7 +912,7 @@ function renderPolyBundlePanel(bundle: string): string {
   ].join('\n');
 }
 
-function renderSiteShell(input: {
+type SitePage = {
   title: string;
   outputRelative: string;
   content: string;
@@ -920,9 +921,11 @@ function renderSiteShell(input: {
   activeSections?: RenderedSection[];
   description: string;
   home?: boolean;
-}): string {
+};
+
+function renderSiteShell(input: SitePage, versions: Map<string, string>): string {
   const rootHref = outputRootHref(input.outputRelative);
-  const asset = (name: string) => `${rootHref}assets/${name}`;
+  const asset = (name: string) => `${rootHref}assets/${name}?v=${versions.get(name)}`;
   const layout = input.home
     ? `<main class="home-main">${input.content}</main>`
     : [
@@ -1047,6 +1050,7 @@ async function main(): Promise<void> {
   );
   await writeFile('assets/poly-bundle.cpp', polyBundle);
 
+  const pages: SitePage[] = [];
   const searchIndex = [];
 
   for (const document of allRenderable) {
@@ -1071,7 +1075,7 @@ async function main(): Promise<void> {
       `<article class="markdown-body">${renderedBody}</article>`,
       renderPager(document, documents),
     ].join('\n');
-    const page = renderSiteShell({
+    pages.push({
       title: document.title,
       outputRelative: document.outputRelative,
       content: pageContent,
@@ -1080,7 +1084,6 @@ async function main(): Promise<void> {
       activeSections,
       description: document.purpose || `${document.title}算法竞赛模板`,
     });
-    await writeFile(document.outputRelative, page);
   }
 
   await writeFile(
@@ -1100,7 +1103,7 @@ async function main(): Promise<void> {
     sections: [],
   };
   const preview = await renderMarkdownBody(previewDocument, sourceOutputMap);
-  const homepage = renderSiteShell({
+  pages.push({
     title: '主页',
     outputRelative: 'index.html',
     content: renderHomepage(categories, preview, art),
@@ -1108,7 +1111,14 @@ async function main(): Promise<void> {
     description: '面向 ICPC、CCPC 与日常训练的中文算法竞赛模板，支持离线检索与代码复制。',
     home: true,
   });
-  await writeFile('index.html', homepage);
+  const versions = new Map<string, string>();
+  for (const name of ['site.css', 'site.js', 'mathjax.js', 'search-index.js']) {
+    const data = await fs.readFile(path.join(outputRoot, 'assets', name));
+    versions.set(name, createHash('sha256').update(data).digest('hex').slice(0, 12));
+  }
+  for (const page of pages) {
+    await writeFile(page.outputRelative, renderSiteShell(page, versions));
+  }
 
   const htmlFiles = (await fs.readdir(outputRoot, { recursive: true }))
     .filter((name) => typeof name === 'string' && name.toLowerCase().endsWith('.html'));
